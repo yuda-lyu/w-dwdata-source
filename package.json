@@ -1,0 +1,32 @@
+{
+  "name": "w-dwdata-source",
+  "version": "1.0.0",
+  "main": "dist/w-dwdata-source.umd.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "wsemi": "^1.9.94"
+  },
+  "devDependencies": {
+    "w-package-tools": "^1.1.34"
+  },
+  "scripts": {
+    "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
+    "deploy": "gh-pages -d docs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuda-lyu/w-dwdata-source.git"
+  },
+  "keywords": [
+    "package",
+    "tool",
+    "download",
+    "data",
+    "source",
+    "nodejs"
+  ],
+  "author": "yuda-lyu(semisphere)",
+  "license": "MIT"
+}
