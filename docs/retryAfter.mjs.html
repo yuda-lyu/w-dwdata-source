@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>retryAfter.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">retryAfter.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>//retryAfter, Retry-After標頭之解析(零內部相依; 日後家族外之自有套件需要時可依〈wsemi收錄原則〉整檔移入wsemi)
+
+
+let DAY3 = '(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)'
+let DAY_LONG = '(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)'
+let MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+let MON = `(${MONTHS.join('|')})`
+let TOD = '(\\d{2}):(\\d{2}):(\\d{2})'
+
+
+//RE_IMF, IMF-fixdate: 'Sun, 06 Nov 1994 08:49:37 GMT'; RE_850, rfc850-date: 'Sunday, 06-Nov-94 08:49:37 GMT'; RE_ASC, asctime-date: 'Sun Nov  6 08:49:37 1994'(RFC 9110 §5.6.7; 名稱區分大小寫); RE_INT, 非負整數秒(皆為sticky, 自指定位置比對)
+let RE_IMF = new RegExp(`${DAY3}, (\\d{2}) ${MON} (\\d{4}) ${TOD} GMT`, 'y')
+let RE_850 = new RegExp(`${DAY_LONG}, (\\d{2})-${MON}-(\\d{2}) ${TOD} GMT`, 'y')
+let RE_ASC = new RegExp(`${DAY3} ${MON} ( \\d|\\d{2}) ${TOD} (\\d{4})`, 'y')
+let RE_INT = /\d+/y
+
+
+//isOws, HTTP之選擇性空白(空格與tab)
+let isOws = (c) => {
+    return c === ' ' || c === '\t'
+}
+
+
+//toMs, 年月日時分秒(UTC)轉為毫秒; 日期不存在(如2月30日)或時分秒超出範圍為null(秒可為60, 閏秒)
+let toMs = (y, mon, d, hh, mm, ss) => {
+    let m = MONTHS.indexOf(mon)
+    if (m &lt; 0 || d &lt; 1 || d > 31 || hh > 23 || mm > 59 || ss > 60) {
+        return null
+    }
+    let t = Date.UTC(y, m, d, hh, mm, 0)
+    let c = new Date(t)
+    if (c.getUTCFullYear() !== y || c.getUTCMonth() !== m || c.getUTCDate() !== d) {
+        return null
+    }
+    return t + ss * 1000
+}
+
+
+//year850, rfc850-date之兩位數年: 取與現在同世紀之年, 看似超過現在50年以後者改為上一世紀(RFC 9110 §5.6.7)
+let year850 = (yy, now) => {
+    let ny = new Date(now).getUTCFullYear()
+    let y = Math.floor(ny / 100) * 100 + yy
+    if (y > ny + 50) {
+        y -= 100
+    }
+    return y
+}
+
+
+//matchAt, 自位置p比對一項: 回傳 { ms, end } 或null(ms為null表示格式相符而日期不存在)
+let matchAt = (v, p, now) => {
+    let m = null
+    RE_IMF.lastIndex = p
+    m = RE_IMF.exec(v)
+    if (m !== null) {
+        let t = toMs(Number(m[3]), m[2], Number(m[1]), Number(m[4]), Number(m[5]), Number(m[6]))
+        return { ms: t === null ? null : Math.max(0, t - now), end: p + m[0].length }
+    }
+    RE_850.lastIndex = p
+    m = RE_850.exec(v)
+    if (m !== null) {
+        let t = toMs(year850(Number(m[3]), now), m[2], Number(m[1]), Number(m[4]), Number(m[5]), Number(m[6]))
+        return { ms: t === null ? null : Math.max(0, t - now), end: p + m[0].length }
+    }
+    RE_ASC.lastIndex = p
+    m = RE_ASC.exec(v)
+    if (m !== null) {
+        let t = toMs(Number(m[6]), m[1], Number(m[2].trim()), Number(m[3]), Number(m[4]), Number(m[5]))
+        return { ms: t === null ? null : Math.max(0, t - now), end: p + m[0].length }
+    }
+    RE_INT.lastIndex = p
+    m = RE_INT.exec(v)
+    if (m !== null) {
+        return { ms: Number(m[0]) * 1000, end: p + m[0].length }
+    }
+    return null
+}
+
+
+/**
+ * Retry-After標頭之值轉為毫秒：各項為非負整數秒，或HTTP日期之三種格式(IMF-fixdate、rfc850-date、asctime-date；RFC 9110 §5.6.7，名稱區分大小寫；不存在之日期為無效)。多個Retry-After被接合為以逗號分隔之一串者依文法逐項解析(日期內之逗號不切開)，略去不合之項、取有效者之最長；全無有效之項(含非字串之輸入)時回傳null。過去之日期為0。
+ *
+ * @function parseRetryAfter
+ * @param {*} v - 標頭之值(字串；其他回傳null)
+ * @param {Number} [now=Date.now()] - 現在之毫秒(日期之換算基準；非有限數改用Date.now())
+ * @returns {Number|null} 回傳毫秒數或null
+ * @example
+ *
+ * import { parseRetryAfter } from 'w-dwdata-source/src/WDwdataSource.mjs'
+ *
+ * console.log(parseRetryAfter('120'))
+ * // => 120000
+ *
+ * console.log(parseRetryAfter('30, 120'))
+ * // => 120000
+ *
+ * console.log(parseRetryAfter('Thu, 01 Jan 2015 00:00:10 GMT', Date.parse('2015-01-01T00:00:00Z')))
+ * // => 10000
+ *
+ * console.log(parseRetryAfter('-5'))
+ * // => null
+ *
+ */
+let parseRetryAfter = (v, now) => {
+    if (typeof v !== 'string') {
+        return null
+    }
+    if (typeof now !== 'number' || !Number.isFinite(now)) {
+        now = Date.now()
+    }
+    let n = v.length
+    let best = null
+    let p = 0
+    while (true) {
+        while (p &lt; n &amp;&amp; isOws(v[p])) {
+            p++
+        }
+        let r = matchAt(v, p, now)
+        let q = r === null ? -1 : r.end
+        if (q >= 0) {
+            while (q &lt; n &amp;&amp; isOws(v[q])) {
+                q++
+            }
+        }
+        let valid = q >= 0 &amp;&amp; (q === n || v[q] === ',')
+        if (valid &amp;&amp; r.ms !== null &amp;&amp; Number.isFinite(r.ms) &amp;&amp; (best === null || r.ms > best)) {
+            best = r.ms
+        }
+        let c = valid ? q : v.indexOf(',', p)
+        if (c &lt; 0 || c >= n) {
+            break
+        }
+        p = c + 1
+    }
+    return best
+}
+
+
+export { parseRetryAfter }
+export default parseRetryAfter
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 00:55:19 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>

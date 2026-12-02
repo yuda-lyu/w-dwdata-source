@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>request.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">request.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>import getTrace from 'wsemi/src/getTrace.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import { takeTimers, waitFor, isStopped } from './timers.mjs'
+import { acquire, block } from './gate.mjs'
+import { parseRetryAfter } from './retryAfter.mjs'
+
+
+//request, 請求層(傳輸、HTTP之分類、重試、Retry-After、以鍵節制、停抓; 不含任何來源之判斷): 回應本體以原樣之位元組(Buffer)交給來源之classify判斷; 本檔依HTTP狀態(或來源之classifyStatus)、連線錯誤與Retry-After決定重試與停抓
+
+
+//TIMEOUT_CODES, 視為逾時之錯誤碼(取自err.cause.code, 其次err.code)
+let TIMEOUT_CODES = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'])
+
+
+//KINDS, 分類之合法值(classify與classifyStatus回傳其他值者歸'unknownFormat')
+let KINDS = new Set(['ok', 'empty', 'invalidResponse', 'unknownFormat', 'badRequest', 'notFound', 'rateLimited', 'blocked', 'httpError', 'network', 'timeout', 'tooLarge'])
+
+
+//REDIRECT_MAX, redirect為'sameOrigin'時跟隨之最多次數(同一次送出內之跟隨不另經節制, 已知限制)
+let REDIRECT_MAX = 5
+
+
+//HALT_MAX, 停抓之冷卻之上限(毫秒; 24小時)
+let HALT_MAX = 24 * 3600 * 1000
+
+
+//RE_ID, 來源代號: 英數起首, 英數與'.'、'-'、'_', 至多32字元(V20⑦; 亦為資料夾之一段)
+let RE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/
+
+
+//isUserAgent, 可作為User-Agent標頭送出之值: 1~256個可見之ASCII字元與空白, 首尾非空白
+let isUserAgent = (v) => {
+    return typeof v === 'string' &amp;&amp; /^[\x21-\x7E](?:[\x20-\x7E]{0,254}[\x21-\x7E])?$/.test(v)
+}
+
+
+//isIntIn, 安全整數且在[min, max]
+let isIntIn = (v, min, max) => {
+    return Number.isSafeInteger(v) &amp;&amp; v >= min &amp;&amp; v &lt;= max
+}
+
+
+//originOf, 網址之來源(scheme、主機與埠), 無法解析時為null
+let originOf = (u) => {
+    try {
+        return new URL(u).origin
+    }
+    catch (err) {
+        return null
+    }
+}
+
+
+//hostOf, 網址之主機(URL之host, 含埠; 預設之節制鍵), 無法解析時為''
+let hostOf = (u) => {
+    try {
+        return new URL(u).host
+    }
+    catch (err) {
+        return ''
+    }
+}
+
+
+//errCode, 錯誤碼: err.cause.code優先(fetch之網路錯誤為TypeError, 系統錯誤碼在cause), 其次err.code; 非字串為null
+let errCode = (err) => {
+    try {
+        let c = err &amp;&amp; err.cause ? err.cause.code : undefined
+        if (typeof c === 'string') {
+            return c
+        }
+        c = err ? err.code : undefined
+        return typeof c === 'string' ? c : null
+    }
+    catch (e) {
+        return null
+    }
+}
+
+
+//readBody, 串流讀取本體並計量: 超過max即中止(回傳tooLarge), 不待收完
+let readBody = async (res, max, ac) => {
+    if (res.body === null || res.body === undefined) {
+        return { body: Buffer.alloc(0), tooLarge: false }
+    }
+    let cl = Number(res.headers.get('content-length'))
+    if (max !== null &amp;&amp; Number.isFinite(cl) &amp;&amp; cl > max) {
+        ac.abort()
+        return { body: null, tooLarge: true }
+    }
+    let reader = res.body.getReader()
+    let chunks = []
+    let total = 0
+    while (true) {
+        let r = await reader.read()
+        if (r.done) {
+            break
+        }
+        total += r.value.length
+        if (max !== null &amp;&amp; total > max) {
+            ac.abort()
+            try {
+                await reader.cancel()
+            }
+            catch (err) {
+                //已中止
+            }
+            return { body: null, tooLarge: true }
+        }
+        chunks.push(Buffer.from(r.value))
+    }
+    return { body: Buffer.concat(chunks, total), tooLarge: false }
+}
+
+
+/**
+ * 送出一次請求(內部使用；Node內建fetch)：自送出至收完本體超過timeRequest即中止(經timers.timeout)；任何HTTP狀態皆回傳回應而不拋。轉址：redirect為'none'者不跟隨(3xx原樣回傳)；'sameOrigin'者跟隨同源之轉址(至多5次；終點須與原網址同源，否則原樣回傳該3xx)。本體超過maxBodyBytes(null為不限)即中止、tooLarge為true。
+ *
+ * @async
+ * @function requestOnce
+ * @param {Object} req - 請求 { method, url, headers, body }
+ * @param {Object} s - 請求端之設定
+ * @returns {Promise} resolve回傳 { response, err, aborted, bodyFailed, tooLarge }
+ */
+let requestOnce = async (req, s) => {
+    let ac = new AbortController()
+    let h = s.timers.timeout(() => {
+        ac.abort()
+    }, s.timeRequest)
+    try {
+        let url = req.url
+        let method = req.method === 'POST' ? 'POST' : 'GET'
+        let reqBody = typeof req.body === 'string' ? req.body : undefined
+        let hops = 0
+        let res = null
+        while (true) {
+            try {
+                let headers = { 'Accept': '*/*', ...(req.headers || {}) }
+                if (s.userAgent !== null) {
+                    headers['User-Agent'] = s.userAgent
+                }
+                let init = { method, headers, redirect: 'manual', signal: ac.signal }
+                if (reqBody !== undefined &amp;&amp; method === 'POST') {
+                    init.body = reqBody
+                }
+                res = await fetch(url, init)
+            }
+            catch (err) {
+                return { response: null, err, aborted: ac.signal.aborted, bodyFailed: false, tooLarge: false }
+            }
+            let st = res.status
+            if (s.redirect === 'sameOrigin' &amp;&amp; [301, 302, 303, 307, 308].includes(st) &amp;&amp; hops &lt; REDIRECT_MAX) {
+                let next = null
+                let loc = res.headers.get('location')
+                try {
+                    next = typeof loc === 'string' &amp;&amp; loc !== '' ? new URL(loc, url) : null //無Location者不跟隨
+                }
+                catch (err) {
+                    next = null
+                }
+                if (next !== null &amp;&amp; next.origin === originOf(url)) {
+                    try {
+                        await res.body?.cancel()
+                    }
+                    catch (err) {
+                        //丟棄轉址之本體
+                    }
+                    hops++
+                    url = next.href
+                    if (st === 303) {
+                        method = 'GET'
+                        reqBody = undefined
+                    }
+                    continue
+                }
+            }
+            break
+        }
+        let headers = {}
+        for (let [k, v] of res.headers) {
+            headers[k] = v
+        }
+        let response = { status: res.status, headers, body: null }
+        try {
+            let b = await readBody(res, s.maxBodyBytes, ac)
+            if (b.tooLarge) {
+                return { response, err: null, aborted: false, bodyFailed: false, tooLarge: true }
+            }
+            response.body = b.body
+        }
+        catch (err) {
+            return { response, err, aborted: ac.signal.aborted, bodyFailed: true, tooLarge: false }
+        }
+        return { response, err: null, aborted: false, bodyFailed: false, tooLarge: false }
+    }
+    finally {
+        s.timers.cancel(h)
+    }
+}
+
+
+/**
+ * 依HTTP層分類一次請求之結果(內部使用；通用)：本體超過上限為'tooLarge'(不重試)；3xx(不跟隨或跨源之轉址)為'invalidResponse'(重試)；連線錯誤與逾時為'network'與'timeout'(重試)；429為'rateLimited'、403為'blocked'(皆重試，帶Retry-After)；404為'notFound'、400為'badRequest'(不重試)；其餘非2xx為'httpError'(5xx重試)。HTTP 2xx且本體完整者回傳null(交由來源之classify)。標頭已到而本體失敗者：429與403依狀態分類，其餘依錯誤歸'timeout'或'network'。
+ *
+ * @function classifyHttp
+ * @param {Object} rr - requestOnce之回傳
+ * @param {Number} now - 現在之毫秒(Retry-After之日期換算)
+ * @returns {Object|null} 回傳 { kind, httpStatus, code, retryAfter, retry, halt } 或null
+ */
+let classifyHttp = (rr, now) => {
+    let response = rr.response
+    if (rr.tooLarge) {
+        return { kind: 'tooLarge', httpStatus: response.status, code: 'maxBodyBytes', retryAfter: null, retry: false, halt: null }
+    }
+    let byStatus = rr.bodyFailed === true &amp;&amp; (response.status === 429 || response.status === 403)
+    if (rr.err &amp;&amp; !byStatus) {
+        let code = errCode(rr.err)
+        let isTimeout = rr.aborted === true || TIMEOUT_CODES.has(code)
+        return { kind: isTimeout ? 'timeout' : 'network', httpStatus: null, code, retryAfter: null, retry: true, halt: null }
+    }
+    let s = response.status
+    if (s >= 200 &amp;&amp; s &lt; 300) {
+        return null
+    }
+    if (s >= 300 &amp;&amp; s &lt; 400) {
+        return { kind: 'invalidResponse', httpStatus: s, code: 'redirect', retryAfter: null, retry: true, halt: null }
+    }
+    let retryAfter = parseRetryAfter(response.headers['retry-after'], now)
+    if (s === 429) {
+        return { kind: 'rateLimited', httpStatus: s, code: null, retryAfter, retry: true, halt: null }
+    }
+    if (s === 403) {
+        return { kind: 'blocked', httpStatus: s, code: null, retryAfter, retry: true, halt: null }
+    }
+    if (s === 404) {
+        return { kind: 'notFound', httpStatus: s, code: null, retryAfter, retry: false, halt: null }
+    }
+    if (s === 400) {
+        return { kind: 'badRequest', httpStatus: s, code: null, retryAfter, retry: false, halt: null }
+    }
+    return { kind: 'httpError', httpStatus: s, code: null, retryAfter, retry: s >= 500, halt: null }
+}
+
+
+//normClass, 來源之分類(classify、classifyStatus之回傳)正規化: kind不合法者歸'unknownFormat'(code為'kind'); halt只認'key'與'source'
+let normClass = (b, httpStatus, retryAfterDefault) => {
+    if (!isPlainObj(b) || !KINDS.has(b.kind)) {
+        return { kind: 'unknownFormat', httpStatus, code: 'kind', retryAfter: null, retry: false, halt: null, result: null }
+    }
+    let code = typeof b.code === 'string' ? b.code : null
+    let ra = Number.isFinite(b.retryAfter) &amp;&amp; b.retryAfter >= 0 ? b.retryAfter : retryAfterDefault
+    let halt = b.halt === 'key' || b.halt === 'source' ? b.halt : null
+    return { kind: b.kind, httpStatus, code, retryAfter: ra, retry: b.retry === true, halt, result: b.result === undefined ? null : b.result }
+}
+
+
+//readSettings, createRequester之設定(工廠類: 給了而無效即同步拋固定訊息, 不帶值)
+let readSettings = (st) => {
+    if (!isPlainObj(st)) {
+        throw new Error('invalid settings: must be a readable object')
+    }
+    let g = (k) => st[k]
+    let timers = takeTimers(g('timers'), 'settings.timers')
+    let source = g('source')
+    if (typeof source !== 'string' || !RE_ID.test(source)) {
+        throw new Error('invalid settings.source: must be a string of 1 to 32 characters among letters, digits, \'.\', \'-\' and \'_\'')
+    }
+    let pick = (k, def, ok, desc) => {
+        let v = g(k)
+        if (v === undefined) {
+            return def
+        }
+        if (!ok(v)) {
+            throw new Error(`invalid settings.${k}: must be ${desc}`)
+        }
+        return v
+    }
+    let fnOrNull = (v) => v === null || typeof v === 'function'
+    let retry = pick('retry', {}, isPlainObj, 'an object')
+    let pr = (k, def) => {
+        let v = retry[k]
+        if (v === undefined) {
+            return def
+        }
+        if (!isIntIn(v, 0, 2147483647)) {
+            throw new Error(`invalid settings.retry.${k}: must be a non-negative integer of at most 2147483647`)
+        }
+        return v
+    }
+    return Object.freeze({
+        timers,
+        source,
+        userAgent: pick('userAgent', null, (v) => v === null || isUserAgent(v), 'null or a string of 1 to 256 visible ASCII characters'),
+        timeRequest: pick('timeRequest', 30000, (v) => isIntIn(v, 1, 300000), 'a positive integer of at most 300000'),
+        maxBodyBytes: pick('maxBodyBytes', 64 * 1024 * 1024, (v) => v === null || isIntIn(v, 1, Number.MAX_SAFE_INTEGER), 'null or a positive integer'),
+        redirect: pick('redirect', 'none', (v) => v === 'none' || v === 'sameOrigin', 'one of \'none\', \'sameOrigin\''),
+        gateKeyOf: pick('gateKeyOf', null, fnOrNull, 'a function'),
+        classifyStatus: pick('classifyStatus', null, fnOrNull, 'a function'),
+        retryTimes: pr('retryTimes', 3),
+        timeRetry: pr('timeRetry', 1000),
+        timeRetryMax: pr('timeRetryMax', 60000),
+        timeRequestGap: pick('timeRequestGap', 0, (v) => isIntIn(v, 0, 2147483647), 'a non-negative integer of at most 2147483647'),
+        inflight: pick('inflight', 1, (v) => isIntIn(v, 1, 1000), 'an integer from 1 to 1000'),
+        timeHaltCooldown: pick('timeHaltCooldown', 600000, (v) => isIntIn(v, 0, 2147483647), 'a non-negative integer of at most 2147483647'),
+        onTrace: pick('onTrace', null, fnOrNull, 'a function'),
+        log: pick('log', null, fnOrNull, 'a function'),
+    })
+}
+
+
+//keyOfUrl, 節制鍵: gateKeyOf(url)回傳非空字串者用之, 否則(未給、拋錯、非字串)用主機
+let keyOfUrl = (gateKeyOf, url) => {
+    if (gateKeyOf !== null) {
+        try {
+            let k = gateKeyOf(url)
+            if (typeof k === 'string' &amp;&amp; k !== '') {
+                return k
+            }
+        }
+        catch (err) {
+            //改用主機
+        }
+    }
+    return hostOf(url)
+}
+
+
+/**
+ * 建立請求端(工廠；設定給了而無效即同步拋固定訊息，不帶值)。請求端之fetch為底層之唯一請求入口：每次送出(含重試)前經以鍵節制(gateKeyOf，預設為主機；同鍵之間隔取前後兩者之較大者、同鍵在途上限inflight)；冷卻中之鍵或來源，剩餘不超過retry.timeRetryMax者等待，超過者不送出(回傳kind為'notRequested'、halted為true)。
+ * 回應之分類：先經settings.classifyStatus(status, headers, body)(選用；回傳非null者採用，可帶halt)，再經通用之HTTP分類，HTTP 2xx者交fetch之classify(body, response)：其回傳 { kind, retry, halt, code, result }，kind為'ok'、'empty'(來源回無資料；不重試)、'invalidResponse'(重試)、'unknownFormat'或'badRequest'(不重試)等；classify拋錯歸'unknownFormat'。
+ * 重試：第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429或503附Retry-After者改等其值(並設同鍵之冷卻)，超過timeRetryMax者不再重試(429另停抓)。分類帶halt('key'或'source')者立即停抓；429、403或invalidResponse用盡重試者停抓('key')。停抓即設冷卻(Retry-After之值，無則timeHaltCooldown；至多24小時)，行程內跨輪有效、到期解除。signal停止者於送出前與等待中生效(回傳kind為'stopped')。redirect為'sameOrigin'時同一次送出內之跟隨不另經節制(已知限制)。
+ *
+ * @function createRequester
+ * @param {Object} settings - 設定
+ * @param {String} settings.source - 來源代號(英數與'.'、'-'、'_'，至多32字元；來源層之冷卻與紀錄)
+ * @param {Object} [settings.timers=realTimers] - 時鐘 { now, mono, sleep, timeout, cancel }
+ * @param {String|null} [settings.userAgent=null] - User-Agent(null為不送)
+ * @param {Integer} [settings.timeRequest=30000] - 單次請求(至收完本體)之逾時毫秒數
+ * @param {Integer|null} [settings.maxBodyBytes=67108864] - 本體之位元組上限(讀取中計量，超過即中止；null為不限)
+ * @param {String} [settings.redirect='none'] - 轉址政策：'none'(不跟隨)或'sameOrigin'(跟隨同源)
+ * @param {Function} [settings.gateKeyOf] - (url) => 節制鍵字串；預設為主機
+ * @param {Function} [settings.classifyStatus] - (status, headers, body) => 分類或null
+ * @param {Object} [settings.retry] - { retryTimes=3, timeRetry=1000, timeRetryMax=60000 }
+ * @param {Integer} [settings.timeRequestGap=0] - 同鍵任兩次送出之最短間隔毫秒數
+ * @param {Integer} [settings.inflight=1] - 同鍵在途之請求數上限
+ * @param {Integer} [settings.timeHaltCooldown=600000] - 停抓而無Retry-After時之冷卻毫秒數
+ * @param {Function} [settings.onTrace=null] - 觀察回調(凍結之事件)：'wait'(ms、reason：節制開始等待前，reason為'gap'或'cooldown')、'gate'(ms：實際等待之總毫秒數)、'attempt'(n)、'result'(n、kind、httpStatus)、'retry'(n、ms、kind)、'halt'(kind、scope)、'done'(kind、attempts)；不含網址與主機
+ * @param {Function} [settings.log=null] - 進度紀錄之輸出(msg) => {}
+ * @returns {Object} 回傳 { fetch(req, classify, signal) }；fetch之resolve值為 { kind, httpStatus, code, attempts, halted, haltScope, key, result, body }：result與body於kind為'ok'或'empty'時為classify之result與原樣之本體(Buffer)，否則為null；key為節制鍵
+ * @example
+ *
+ * import { createRequester } from 'w-dwdata-source/src/WDwdataSource.mjs'
+ *
+ * let rq = createRequester({ source: 'demo', timeRequestGap: 1000 })
+ * let r = await rq.fetch({ method: 'GET', url: 'http://127.0.0.1:8080/a' }, (body) => ({ kind: 'ok', result: body.toString('utf8') }))
+ * console.log(r.kind, r.attempts)
+ *
+ */
+let createRequester = (settings) => {
+    let s = readSettings(settings)
+    let trace = getTrace({ onTrace: s.onTrace })
+
+    let fetchFn = async (req, classify, signal = null) => {
+        let bad = (code) => ({ kind: 'invalidRequest', httpStatus: null, code, attempts: 0, halted: false, haltScope: null, key: null, result: null, body: null })
+        if (!isPlainObj(req) || typeof req.url !== 'string' || !/^https?:\/\//i.test(req.url) || originOf(req.url) === null) {
+            return bad('request')
+        }
+        if (typeof classify !== 'function') {
+            return bad('classify')
+        }
+        let key = keyOfUrl(s.gateKeyOf, req.url)
+        let attempts = 0
+        let halted = false
+        let haltScope = null
+        let c = null
+        let body = null
+        let i = 0
+        let out = (kind) => {
+            let good = kind === 'ok' || kind === 'empty'
+            if (trace) {
+                trace('done', { kind, attempts })
+            }
+            return {
+                kind,
+                httpStatus: c ? c.httpStatus : null,
+                code: c ? c.code : null,
+                attempts,
+                halted,
+                haltScope,
+                key,
+                result: good ? c.result : null,
+                body: good ? body : null,
+            }
+        }
+        let halt = (scope, ms) => {
+            halted = true
+            haltScope = scope
+            block(s.timers, scope, scope === 'source' ? s.source : key, Math.min(ms, HALT_MAX)) //冷卻至多24小時(過長之Retry-After不使長駐之行程永不再試)
+            if (trace) {
+                trace('halt', { kind: c.kind, scope })
+            }
+        }
+        while (true) {
+            let onWait = trace ? (ms, reason) => trace('wait', { ms, reason }) : null
+            let g = await acquire(s.timers, key, s.source, { gap: s.timeRequestGap, limit: s.inflight, maxWaitBlocked: s.timeRetryMax, signal, onWait })
+            if (g.kind === 'stopped') {
+                c = c || { httpStatus: null, code: null }
+                return out('stopped')
+            }
+            if (g.kind === 'blocked') {
+                halted = true
+                haltScope = g.scope
+                c = c || { httpStatus: null, code: null }
+                return out('notRequested')
+            }
+            if (trace &amp;&amp; g.waited > 0) {
+                trace('gate', { ms: g.waited })
+            }
+            attempts++
+            if (trace) {
+                trace('attempt', { n: attempts })
+            }
+            let rr = null
+            try {
+                rr = await requestOnce(req, s)
+            }
+            finally {
+                g.release()
+            }
+            let now = s.timers.now()
+            c = null
+            body = null
+            if (s.classifyStatus !== null &amp;&amp; rr.response !== null &amp;&amp; !rr.tooLarge &amp;&amp; !rr.bodyFailed) { //本體未收完者不交來源判斷(依通用之分類)
+                let b = null
+                try {
+                    b = s.classifyStatus(rr.response.status, rr.response.headers, rr.response.body)
+                }
+                catch (err) {
+                    b = { kind: 'unknownFormat', code: 'classifyStatus' }
+                }
+                if (b !== null &amp;&amp; b !== undefined) {
+                    c = normClass(b, rr.response.status, parseRetryAfter(rr.response.headers['retry-after'], now))
+                    if (c.kind === 'ok' || c.kind === 'empty') {
+                        body = rr.response.body
+                    }
+                }
+            }
+            if (c === null) {
+                let h = classifyHttp(rr, now)
+                if (h !== null) {
+                    c = { ...h, result: null }
+                }
+            }
+            if (c === null) {
+                body = rr.response.body
+                let b = null
+                try {
+                    b = classify(body, rr.response)
+                }
+                catch (err) {
+                    b = { kind: 'unknownFormat', code: 'classify' }
+                }
+                c = normClass(b, rr.response.status, null)
+            }
+            if (trace) {
+                trace('result', { n: attempts, kind: c.kind, httpStatus: c.httpStatus })
+            }
+            if (c.kind === 'ok' || c.kind === 'empty') {
+                break
+            }
+            if (c.halt !== null) {
+                halt(c.halt, c.retryAfter !== null ? c.retryAfter : s.timeHaltCooldown)
+                break
+            }
+            if (!c.retry) {
+                break
+            }
+            if (c.kind === 'rateLimited' &amp;&amp; c.retryAfter !== null &amp;&amp; c.retryAfter > s.timeRetryMax) {
+                halt('key', c.retryAfter)
+                break
+            }
+            if (i >= s.retryTimes) {
+                if (c.kind === 'rateLimited' || c.kind === 'blocked' || c.kind === 'invalidResponse') {
+                    halt('key', c.retryAfter !== null ? c.retryAfter : s.timeHaltCooldown)
+                }
+                break
+            }
+            if (c.httpStatus === 503 &amp;&amp; c.retryAfter !== null &amp;&amp; c.retryAfter > s.timeRetryMax) {
+                break //503之Retry-After過長: 不再重試(不停抓)
+            }
+            i++
+            let ms = Math.min(s.timeRetry * (3 ** (i - 1)), s.timeRetryMax)
+            if ((c.kind === 'rateLimited' || c.httpStatus === 503) &amp;&amp; c.retryAfter !== null) {
+                ms = c.retryAfter
+                block(s.timers, 'key', key, ms) //同鍵之他呼叫者亦等待
+            }
+            if (s.log) {
+                s.log(`retry ${i}/${s.retryTimes} after ${ms}ms, kind[${c.kind}] status[${c.httpStatus}]`)
+            }
+            if (trace) {
+                trace('retry', { n: i, ms, kind: c.kind })
+            }
+            if (isStopped(signal) || await waitFor(s.timers, ms, signal)) {
+                return out('stopped')
+            }
+        }
+        return out(c.kind)
+    }
+
+    return { fetch: fetchFn }
+}
+
+
+export { TIMEOUT_CODES, KINDS, RE_ID, isUserAgent, originOf, hostOf, keyOfUrl, requestOnce, classifyHttp, createRequester }
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 00:55:19 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>

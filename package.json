@@ -1,6 +1,6 @@
 {
   "name": "w-dwdata-source",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "dist/w-dwdata-source.umd.js",
   "engines": {
     "node": ">=18"
