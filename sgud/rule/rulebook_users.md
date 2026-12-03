@@ -6,10 +6,31 @@
 
 | 使用端之形狀 | commit | 單位與分桶 | obtain 之要點 | 本套件之契約測試(玩具來源) |
 |---|---|---|---|---|
-| 日報型(每單位一請求、回應原樣為本體) | `replace` | 日;`bucketOf` 取年 | 每單位 `env.fetch` 一次;空回應交 `classifyEmpty`(休市 `closed`、未上市 `notListed`、未公布 `transient`、已過寬限而不明 `unconfirmed`、窗外 `outOfWindow`);交易日曆等輔助資料之快取放 `env.fdSource` 下由來源自理 | `toyAdapters.mjs` 之 `makeDailyAdapter`;`api-units`〈日單位原樣快照〉 |
-| 全史型(一請求取全史再分月) | `merge` | 月;無分桶或取年 | 全史只請求一次並存於 `env.cache`(失敗亦快取);全史之最早日須涵蓋來源已知之最早日,否則回 `{ kind: 'invalid' }`(不完整之回應不當成功,H1);本體存該月之來源原列;當月 `isOpen` | `makeMonthlyAdapter`;`api-units`〈月單位一請求取全史再分月〉;另於任務暫存夾以全史型原型之解析器與實查夾具跑通存讀往返(見 `state.md`) |
-| 分頁型(一查詢可跨多年、分頁) | `merge` | 年 | 以 `env.needed` 合併相鄰之缺年為一個查詢範圍;分頁與跨頁去重(依列之穩定鍵)在 obtain 內;市場起始前之年為 `notListed`;跨年公布之開放判斷由來源之 `isOpen` 定 | `makeYearlyAdapter`;`api-units`〈年單位相鄰缺年一請求、分頁〉 |
+| 日報型(每單位一請求、回應原樣為本體) | `replace` | 日;`bucketOf` 取年 | 每單位 `env.fetch` 一次;空回應交 `classifyEmpty`(休市 `closed`、未上市 `notListed`、未公布 `transient`、已過寬限而不明 `unconfirmed`、窗外 `outOfWindow`);交易日曆等輔助資料:同一次呼叫內跨報表共用放 `env.shared`,跨呼叫之快取放 `env.fdSource` 下由來源自理;輔助請求以 `env.fetch(req, classify, { label })` 帶標籤;月單位之報表以 `isOpen(unit, env, stored)` 之 `stored.fetchedAt` 判「月中取得 ⇒ 月後再取」 | `toyAdapters.mjs` 之 `makeDailyAdapter`;`api-units`〈日單位原樣快照〉 |
+| 全史型(一請求取全史再分月) | `merge` | 月;無分桶或取年 | 全史只請求一次並存於 `env.cache`(失敗亦快取;`failed` 各月帶同一 `request`);全史之最早日須涵蓋來源已知之最早日,否則回 `{ kind: 'invalid' }`(不完整之回應不當成功,H1);本體存該月之來源原列;當月 `isOpen`;本輪之已存月與末日以 `env.storedKeys('data')` 與 `env.readStored(key)` 取得(不以 `checkStored` 之 codes 推斷);**要範圍內全部之月皆重取並依鍵核對者,以 settings 之 `refetchRecent: Number.MAX_SAFE_INTEGER`**(不另設選項;採用端回饋 R10,經查無缺陷:`slice(-n)` 於 n 不小於單位數時即全部) | `makeMonthlyAdapter`;`api-units`〈月單位一請求取全史再分月〉;另於任務暫存夾以全史型原型之解析器與實查夾具跑通存讀往返(見 `state.md`) |
+| 分頁型(一查詢可跨多年、分頁) | `merge` | 年 | 以 `env.needed` 合併相鄰之缺年為一個查詢範圍;分頁與跨頁去重(依列之穩定鍵)在 obtain 內;市場起始前之年為 `notListed`;跨年公布之開放判斷由來源之 `isOpen` 定;回應完整之核對(H1)以 listUnits 之計數查詢(存 `env.shared`/`env.cache`),obtain 之列數不符回 `{ kind: 'invalid', code: 'incomplete' }`;逐列之內容不合在 obtain 回 `invalid`,classify 只驗形狀(否則一個壞列使用盡重試而停抓同主機之全部報表) | `makeYearlyAdapter`(`verifyCounts`);`api-units`〈年單位相鄰缺年一請求、分頁〉、`api-unitsAdopter`〈R7〉 |
 | 只用請求層者 | — | — | `createRequester`(`gateKeyOf` 可設全域鍵;`redirect: 'sameOrigin'`;`classifyStatus` 可依本體判限流或帶 `halt: 'source'`) | `api-request` |
+
+## 1.0.2 對使用端之影響(採用端回饋 R1~R12)
+
+以 1.0.1 為底層之三個使用端(日報型、全史型、分頁型)以本版之包取代其 `node_modules` 後之完整測試(2026-12-03,各複本以其根為工作目錄、本機守門):全史型 71/71、分頁型 77/77 綠;日報型 74/79,5 案皆為下表之預期改變(①×4、②×1),依下表改其測試後 79/79 綠(1.0.1 之基準亦 79/79).外審之修正(下表⑫)後以最終之包重跑:全史型 71/71、分頁型 77/77、日報型(同上之測試調整)79/79,守門皆無違規.下表⑬⑭(主控裁示,併入 1.0.2)後再以最終之包重跑:全史型 71/71、分頁型 77/77、日報型 79/79(無須再改其測試),守門(非本機連線即擋、複本內之模組解析到複本外即擋;每個 worker 皆載入)無違規.
+
+| # | 改變 | 破壞性 | 日報型 | 全史型 | 分頁型 |
+|---|---|---|---|---|---|
+| ① | `failed` 每筆多 `request` 欄(R12) | 是(逐欄比對 `failed` 之測試) | 測試 4 處逐欄比對加 `request`(請求之失敗為序號,交易日曆等來源自組之失敗為 null);交易日曆之失敗可原樣帶 `env.fetch` 之 `request` | 無須改(全史請求失敗時各月同號) | 無須改 |
+| ② | 同一注入之時鐘於多次呼叫共用節制與冷卻(R3) | 是(依賴「每次呼叫各自一份」之測試) | 測試於前段已停抓同主機而後段仍要請求者,先 `resetGates()` 或推進假時鐘;「1.0.1 每次呼叫各自一份」之註解可移除 | 相鄰兩次下載改用真時鐘之權宜可改回注入之時鐘 | 無 |
+| ③ | 已存之檔不合格而本輪無資料:不寫記號、`failed` 記 `unrepaired`(R8);只有本體者為壞檔(可作基準) | 行為改變(status 由 saved 變 failed) | 無須改 | 原「壞檔被記號覆寫、只見 missing」改為 `unrepaired` | 無須改 |
+| ④ | `isOpen(unit, env, stored)` 多第三參數(R4);開放中而重取、位元組相同者轉為不開放時只更新表頭 | 否(新增參數) | 「當月與前一月皆開放」之權宜可改為 `stored.fetchedAt` 早於該月結束(與公布)即開放;README 之已知限制可刪 | 可不改 | 跨年公布之年可同法 |
+| ⑤ | `env.stored(key)`、`env.storedKeys(state)`、`env.readStored(key)`(R9) | 否 | — | `checkStored` 之 `codes instanceof Set` 分支(記已存月與末日)改用 `env.storedKeys('data')` 與 `env.readStored`;不再依賴 codes 之型別 | — |
+| ⑥ | `env.fetch(req, classify, { label })`、`env.shared`(R2) | 否 | 交易日曆之請求帶 `{ label: <月> }`;多報表共用之當月日曆放 `env.shared`(同一次呼叫內只請求一次) | — | 計數查詢可放 `env.shared` |
+| ⑦ | `readRun` 之 `timeGrace` 以非負安全整數讀取(R5) | 否(放寬) | — | — | 使用者可給 60 日以上;測試之權宜可改 |
+| ⑧ | `checkAdapterContract` 以 codes 為 null 之 parsed 驗 keysOf、非空本體得空鍵者不合(R1) | 契約檢查變嚴 | 另驗之 H2 案可改用契約檢查;確無列之本體以 `allowEmptyKeys` 豁免 | 同 | 同 |
+| ⑨ | `test/tools/syncStop.mjs` 之 `stopAtSyncDone(n)`(R11) | 否 | — | 自寫之 `stopAt` 可改用之 | — |
+| ⑩ | 文件:逐列檢核在 obtain 回 `invalid`(R6)、計數核對之範例(R7)、全史全部重取之寫法(R10) | 否 | — | `refetchRecent: Number.MAX_SAFE_INTEGER` 之用法即文件之寫法 | 已如此設計 |
+| ⑪ | 事件:`unit` 之 state 多 `refreshed`;`halt` 多 `req`、`request` | 否(只比對所需欄位者不受影響) | — | — | — |
+| ⑫ | 外審所補(2026-12-03):`env.fetch` 之結果帶 `fetchedAt`,快取之回應以 `obtain` 回 `{ kind: 'ok', body, fetchedAt }` 帶回;`obtain` 之 `invalid` 可帶 `request`;新回應未涵蓋舊鍵者取得時刻不前進;`isOpen` 於整報表讀完後呼叫;完整解析不過之已存資料與雜湊不符之記號亦不被記號覆寫(`unrepaired`);執行參數之負 `timeGrace` 拒收;他份副本之時鐘快照共用 | 否(新增欄位與更保守之保留) | 交易日曆等快取之輔助資料不涉表頭,無須改 | 全史之快取宜帶 `fetchedAt`(處理中跨過月結束者之月中快照不致誤封存);不完整之全史回 `invalid` 時可帶 `request` | 自組之分頁請求失敗,`listUnits.failed` 與 `obtain` 之回傳保留 `request`;計數缺值不當成零 |
+| ⑬ | `runDownload` 遇 obtain 之 `{ kind: 'invalid' }` 回 `kind: 'invalid'`(原為 `obtainError`;主控裁示,外審 B#14);回 `{ kind: 'ok' }` 而本體非 Buffer 者回 `invalidBody`(原為 `ok`;與存檔同) | 是(比對下載失敗之 kind 者;依 kind 分派者須補 `invalid` 之分支) | 下載失敗只回 undefined、不看 kind,無須改;其月單位報表之「不送出」(起日晚於迄日等,obtain 回 invalid)於下載亦改報 `invalid` | 下載失敗之紀錄 `kind[…]` 由 `obtainError` 變 `invalid`(逐日不合格之月),無須改碼;測試未比對 kind | 同全史型(計數不符之年為 `invalid`) |
+| ⑭ | `runRead` 亦列只有本體之單位(鍵、分桶、範圍皆合者),重讀仍缺表頭即 reject `invalid data file: …`(原為靜默略過;主控裁示,外審 B#15);分桶夾內與單位檔同名之資料夾改為略過(原為 reject `can not read data file`) | 是(行為:原本少列而成功者改為 reject) | 讀取入口於該情形改為 reject(與壞檔同一訊息),無須改碼;其 README 若寫「壞檔即 reject」即已涵蓋 | 同左 | 同左 |
 
 ## 自骨架遷移(第一個採用者之 `src/core/`)
 

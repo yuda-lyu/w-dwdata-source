@@ -142,12 +142,24 @@ let monthsOf = (from, to) => {
 }
 
 
+//nextMonthOf, 下一個月'YYYY-MM'
+let nextMonthOf = (ym) => {
+    let y = Number(ym.slice(0, 4))
+    let m = Number(ym.slice(5, 7)) + 1
+    if (m > 12) {
+        m = 1
+        y++
+    }
+    return `${y}-${String(m).padStart(2, '0')}`
+}
+
+
 //serRecs, 一月之原列(依日期排序之JSON; 同內容同位元組)
 let serRecs = (recs) => Buffer.from(JSON.stringify([...recs].sort((a, b) => (a.day < b.day ? -1 : 1))), 'utf8')
 
 
 /**
- * 月單位(一請求取全史再分月，merge)：GET <endpoint>all 回應 { data: [{ day, v }] }(全史)；全史之最早日須不晚於firstDay(否則視為不完整之回應：本輪各月皆invalid、不寫)；本體為該月之原列；開放中之單位為今日所在之月；無該月之列者為empty(已過之月為unconfirmed，當月為transient)。
+ * 月單位(一請求取全史再分月，merge)：GET <endpoint>all 回應 { data: [{ day, v }] }(全史)；全史之最早日須不晚於firstDay(否則視為不完整之回應：本輪各月皆invalid、不寫)；本體為該月之原列；開放中之單位為今日所在之月，及已存本體取得於該月結束之前者(isOpen之第三參數stored；月後重取一次，位元組相同者底層只更新表頭)；無該月之列者為empty(已過之月為unconfirmed，當月為transient)。
  *
  * @param {Object} o - { firstDay, lastMonth(listUnits之末月；預設今日之月), source='toym' }
  * @returns {Object} 回傳鉤子
@@ -173,7 +185,7 @@ let makeMonthlyAdapter = (o) => {
             let data = r.result
             let first = data.reduce((a, x) => (typeof x.day === 'string' && (a === null || x.day < a) ? x.day : a), null)
             if (first === null || first > o.firstDay) {
-                c = { fail: { kind: 'invalid', code: 'incomplete' } } //回應不完整(H1): 不當成功
+                c = { fail: { kind: 'invalid', code: 'incomplete', request: r.request } } //回應不完整(H1): 不當成功; 判定所依之請求帶其request(R12)
             }
             else {
                 let months = new Map()
@@ -184,7 +196,7 @@ let makeMonthlyAdapter = (o) => {
                     }
                     months.get(mk).push(x)
                 }
-                c = { months }
+                c = { months, fetchedAt: r.fetchedAt } //快取其請求之時刻: 各月之表頭以之為取得時刻(R4; 跨月結束而後處理之月不致誤記為月後取得)
             }
         }
         env.cache.set('all', c)
@@ -232,7 +244,8 @@ let makeMonthlyAdapter = (o) => {
         },
         unitKeyOfDay: (day) => monthKey(day),
         isUnitKey: (k) => /^\d{4}-(0[1-9]|1[0-2])$/.test(k),
-        isOpen: (unit, env) => unit.key === monthKey(env.today),
+        //開放中: 當月; 或已存本體取得於該月結束之前(月中取得者, 月後再取一次並依鍵合併)
+        isOpen: (unit, env, stored) => unit.key === monthKey(env.today) || (stored !== null && stored !== undefined && typeof stored.fetchedAt === 'string' && stored.fetchedAt < `${nextMonthOf(unit.key)}-01T00:00:00.000Z`),
         obtain: async (unit, env) => {
             let c = await loadAll(env)
             if (c.fail) {
@@ -242,7 +255,7 @@ let makeMonthlyAdapter = (o) => {
             if (recs === undefined) {
                 return { kind: 'empty', result: { month: unit.key } }
             }
-            return { kind: 'ok', body: serRecs(recs) }
+            return { kind: 'ok', body: serRecs(recs), fetchedAt: c.fetchedAt }
         },
         classifyEmpty: (unit, er, now) => (unit.key < monthKey(new Date(now).toISOString()) ? 'unconfirmed' : 'transient'),
         checkStored: (body, head, unit) => {
@@ -281,8 +294,10 @@ let genDaily = (from, to) => daysOf(from, to).map((d) => ({ day: d, v: valOf(d, 
 
 /**
  * 年單位(相鄰缺年一請求、分頁，merge)：GET <endpoint>q?from=<YYYY>-01-01&to=<YYYY>-12-31&page=<n> 回應 { rows: [{ id, day, v }], next(下一頁或null) }；同一請求涵蓋env.needed內與本單位相鄰之缺年；跨頁以id去重；早於startYear之年為notListed。
+ * 分頁之next須為null(終頁)或本頁加1，其他(重複、倒退、缺值、型別不合)回 { kind: 'invalid', code: 'page', request }(不無限請求)。
+ * verifyCounts為true時(回應完整之核對之範例)：listUnits先以 GET <endpoint>counts?from=<首年>&to=<末年> 取各年之列數(經env.fetch，標籤'counts'；存於env.shared，同一次呼叫內同來源之各報表共用)，obtain所得之列數與之不符之年(含整年漏回)回 { kind: 'invalid', code: 'incomplete' }、計數缺該年或非非負安全整數者回 { kind: 'invalid', code: 'noCount' }(缺值不當成零；皆不寫)；計數查詢失敗者listUnits回failed(unit為'counts'，帶其request)。
  *
- * @param {Object} o - { startYear, years(列出之年), source='toyy' }
+ * @param {Object} o - { startYear, years(列出之年), source='toyy', dir=['yearly', 'mkt'], verifyCounts=false }
  * @returns {Object} 回傳鉤子
  */
 let makeYearlyAdapter = (o) => {
@@ -308,9 +323,16 @@ let makeYearlyAdapter = (o) => {
         return j
     }
     let ser = (rows) => Buffer.from(JSON.stringify([...rows].sort((a, b) => (a.id < b.id ? -1 : 1))), 'utf8')
+    let classifyCounts = (body) => {
+        let j = parseJson(body)
+        if (!j || typeof j.counts !== 'object' || j.counts === null || Array.isArray(j.counts)) {
+            return { kind: 'invalidResponse', retry: true, code: 'json' }
+        }
+        return { kind: 'ok', result: j.counts }
+    }
     return defineAdapter({
         source: o.source || 'toyy',
-        dir: ['yearly', 'mkt'],
+        dir: o.dir || ['yearly', 'mkt'],
         datasets: ['pos'],
         clock: fixedOffsetClock(-300),
         fmt: 'json-rows',
@@ -328,7 +350,24 @@ let makeYearlyAdapter = (o) => {
             }
             return { body: ser([...m.values()]), changed }
         },
-        listUnits: async (env) => ({ units: o.years.filter((y) => (env.from === null || y >= env.from.slice(0, 4)) && (env.to === null || y <= env.to.slice(0, 4))).map((y) => ({ key: y })), failed: [], pending: 0 }),
+        listUnits: async (env) => {
+            let units = o.years.filter((y) => (env.from === null || y >= env.from.slice(0, 4)) && (env.to === null || y <= env.to.slice(0, 4))).map((y) => ({ key: y }))
+            if (o.verifyCounts && units.length > 0) {
+                //回應完整之核對(H1, 分頁型): 列單位時以一個計數查詢取各年之列數, 供obtain核對; 同一次呼叫內同來源之各報表共用(env.shared), 不跨呼叫留存
+                let ck = `counts:${units[0].key}:${units[units.length - 1].key}`
+                let c = env.shared.get(ck)
+                if (c === undefined) {
+                    let r = await env.fetch({ method: 'GET', url: `${env.endpoint}counts?from=${units[0].key}&to=${units[units.length - 1].key}` }, classifyCounts, { label: 'counts' })
+                    c = r.kind === 'ok' ? r.result : { fail: r }
+                    env.shared.set(ck, c)
+                }
+                if (c.fail) {
+                    return { units: [], failed: [{ unit: 'counts', kind: c.fail.kind, httpStatus: c.fail.httpStatus, attempts: c.fail.attempts, request: c.fail.request }], pending: 0 }
+                }
+                env.cache.set('counts', c)
+            }
+            return { units, failed: [], pending: 0 }
+        },
         unitKeyOfDay: (day) => day.slice(0, 4),
         isUnitKey: (k) => /^\d{4}$/.test(k),
         obtain: async (unit, env) => {
@@ -354,14 +393,36 @@ let makeYearlyAdapter = (o) => {
                             got.set(x.id, x) //跨頁重複以id去重
                         }
                     }
-                    page = Number.isSafeInteger(r.result.next) ? r.result.next : null
+                    let nx = r.result.next
+                    if (nx === null) {
+                        page = null
+                    }
+                    else if (nx === page + 1) {
+                        page = nx
+                    }
+                    else {
+                        fail = { kind: 'invalid', code: 'page', request: r.request } //頁序重複、倒退或不合(含缺next): 不當成功亦不無限請求
+                        break
+                    }
                 }
+                let counts = env.cache.get('counts')
                 for (let y of run) {
                     if (fail !== null) {
                         env.cache.set(y, { fail })
                         continue
                     }
                     let rows = [...got.values()].filter((x) => typeof x.day === 'string' && x.day.slice(0, 4) === y)
+                    if (counts !== undefined) {
+                        let n = Object.prototype.hasOwnProperty.call(counts, y) ? counts[y] : undefined
+                        if (!Number.isSafeInteger(n) || n < 0) {
+                            env.cache.set(y, { fail: { kind: 'invalid', code: 'noCount' } }) //計數缺該年或不合: 無從核對, 不當成功(缺值不當成零)
+                            continue
+                        }
+                        if (n !== rows.length) {
+                            env.cache.set(y, { fail: { kind: 'invalid', code: 'incomplete' } }) //列數與計數查詢不符(含整年漏回): 回應不完整, 不當成功; 多頁共同判定故不帶request
+                            continue
+                        }
+                    }
                     env.cache.set(y, { rows })
                 }
                 c = env.cache.get(unit.key)
@@ -389,19 +450,35 @@ let makeYearlyAdapter = (o) => {
 
 
 /**
- * 年單位之假來源之回應：rows為全部之列({ id, day, v })；每頁pageSize列，且每頁重複前一頁之末列(跨頁重複)；dup為false時不重複。
+ * 年單位之假來源之回應：rows為全部之列({ id, day, v })；每頁pageSize列，且每頁重複前一頁之末列(跨頁重複)；dup為false時不重複；dropPage為某頁者該頁回空列(模擬漏頁)；dropYear為某年者查詢不回該年之列(模擬整年漏回；計數照算)；nextOver(page, next)可改寫next(模擬不合之頁序)；/counts回範圍內各年之列數(無列者為0；countsOver可改寫該回應)。
  *
  * @param {Object} st - { rows, pageSize, dup }
  * @returns {Function} 回傳route
  */
 let yearlyRoute = (st) => (rq) => {
+    if (rq.path === '/counts') {
+        if (st.countsOver !== undefined) {
+            return st.countsOver
+        }
+        let counts = {}
+        for (let y = Number(rq.query.get('from')); y <= Number(rq.query.get('to')); y++) {
+            counts[String(y)] = 0 //範圍內之年皆明示列數(無列者為0)
+        }
+        for (let x of st.rows) {
+            let y = x.day.slice(0, 4)
+            if (y >= rq.query.get('from') && y <= rq.query.get('to')) {
+                counts[y] = (counts[y] || 0) + 1
+            }
+        }
+        return { body: { counts } }
+    }
     if (rq.path !== '/q') {
         return { status: 404, body: 'no' }
     }
     let from = rq.query.get('from')
     let to = rq.query.get('to')
     let page = Number(rq.query.get('page'))
-    let all = st.rows.filter((x) => x.day >= from && x.day <= to).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : (a.id < b.id ? -1 : 1)))
+    let all = st.rows.filter((x) => x.day >= from && x.day <= to && x.day.slice(0, 4) !== st.dropYear).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : (a.id < b.id ? -1 : 1)))
     let n = st.pageSize
     let start = (page - 1) * n
     let rows = all.slice(start, start + n)
@@ -409,6 +486,12 @@ let yearlyRoute = (st) => (rq) => {
         rows = [all[start - 1], ...rows]
     }
     let next = start + n < all.length ? page + 1 : null
+    if (st.dropPage === page) {
+        rows = [] //模擬來源漏回一頁(回應不完整)
+    }
+    if (typeof st.nextOver === 'function') {
+        next = st.nextOver(page, next) //模擬不合之頁序
+    }
     return { body: { rows, next } }
 }
 

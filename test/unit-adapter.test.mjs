@@ -99,6 +99,65 @@ describe('unit-adapter', function() {
         }
     })
 
+    it('R1: 契約檢查以單位迴圈實際所用之parsed(codes為null)驗keysOf; 非空本體得空鍵者不合; 空Set之驗不過者不合', function() {
+        //鍵取自已轉換之列、空Set時不轉換列之鉤子(形同使用端之日報型)
+        let checkStored = (body, head, unit, codes) => {
+            let j = JSON.parse(body.toString('utf8'))
+            let rows = codes instanceof Set ? j.rows.filter((r) => codes.has(r.id)) : j.rows
+            return { ok: Array.isArray(j.rows), parsed: { rows } }
+        }
+        let a = defineAdapter({ ...base(), checkStored, keysOf: (p) => p.rows.map((r) => r.id) })
+        let dup = Buffer.from(JSON.stringify({ rows: [{ id: 'A' }, { id: 'A' }] }))
+        assert.deepStrictEqual(checkAdapterContract(a, { bodies: [{ key: 'k', body: dup }] }), ['keysOf of k is not an array of unique strings'])
+        let none = Buffer.from(JSON.stringify({ rows: [] }))
+        assert.deepStrictEqual(checkAdapterContract(a, { bodies: [{ key: 'k', body: none }] }), ['keysOf of k is empty for a non-empty body'])
+        assert.deepStrictEqual(checkAdapterContract(a, { bodies: [{ key: 'k', body: none, allowEmptyKeys: true }] }), [])
+        let good = Buffer.from(JSON.stringify({ rows: [{ id: 'A' }, { id: 'B' }] }))
+        assert.deepStrictEqual(checkAdapterContract(a, { bodies: [{ key: 'k', body: good }] }), [])
+        let onlyNull = defineAdapter({ ...base(), checkStored: (body, head, unit, codes) => ({ ok: codes === null, parsed: { rows: [] } }), keysOf: () => ['x'] })
+        assert.deepStrictEqual(checkAdapterContract(onlyNull, { bodies: [{ key: 'k', body: good }] }), ['body of k does not pass checkStored with an empty Set of codes'])
+        //再解析一次得不同之鍵(不穩定)、keysOf拋錯: 皆不合
+        let n = 0
+        let unstable = defineAdapter({ ...base(), checkStored, keysOf: (p) => p.rows.map((r) => `${r.id}${n++}`) })
+        assert.deepStrictEqual(checkAdapterContract(unstable, { bodies: [{ key: 'k', body: good }] }), ['keysOf of k is not stable'])
+        let throwing = defineAdapter({
+            ...base(),
+            checkStored,
+            keysOf: () => {
+                throw new Error('x')
+            }
+        })
+        assert.deepStrictEqual(checkAdapterContract(throwing, { bodies: [{ key: 'k', body: good }] }), ['keysOf of k throws'])
+    })
+
+    it('R1: merges之三份本體皆驗鍵之形狀(重複、非空本體得空鍵、拋錯), mergeBodies拋錯記為不合', function() {
+        let mb = (xs) => Buffer.from(JSON.stringify(xs))
+        let def = (o) => defineAdapter({ ...base(), commit: 'merge', checkStored: (b) => ({ ok: true, parsed: JSON.parse(b.toString()) }), keysOf: (p) => p.map((x) => x.day), mergeBodies: (oP, nP) => ({ body: mb([...oP, ...nP.filter((x) => !oP.some((y) => y.day === x.day))]), changed: [] }), ...o })
+        let A = mb([{ day: 'a' }])
+        let B = mb([{ day: 'b' }])
+        assert.deepStrictEqual(checkAdapterContract(def({}), { merges: [{ key: 'k', oldBody: A, newBody: B }] }), [])
+        //合併後之鍵重複(聯集為a、b, 合併為a、a): 長度與成員皆同聯集, 只有形狀之驗抓得到
+        let dupMerged = def({ mergeBodies: () => ({ body: mb([{ day: 'a' }, { day: 'a' }]), changed: [] }) })
+        assert.deepStrictEqual(checkAdapterContract(dupMerged, { merges: [{ key: 'k', oldBody: A, newBody: B }] }), ['keysOf of merged body of k is not an array of unique strings'])
+        assert.deepStrictEqual(checkAdapterContract(def({}), { merges: [{ key: 'k', oldBody: mb([]), newBody: B }] }), ['keysOf of old body of k is empty for a non-empty body'])
+        assert.deepStrictEqual(checkAdapterContract(def({}), { merges: [{ key: 'k', oldBody: mb([]), newBody: B, allowEmptyKeys: true }] }), [])
+        let mThrow = def({
+            mergeBodies: () => {
+                throw new Error('x')
+            }
+        })
+        assert.deepStrictEqual(checkAdapterContract(mThrow, { merges: [{ key: 'k', oldBody: A, newBody: B }] }), ['mergeBodies of k throws'])
+        let kThrow = def({
+            keysOf: (p) => {
+                if (p.length > 1) {
+                    throw new Error('x')
+                }
+                return p.map((x) => x.day)
+            }
+        })
+        assert.deepStrictEqual(checkAdapterContract(kThrow, { merges: [{ key: 'k', oldBody: A, newBody: B }] }), ['keysOf of merged body of k throws'])
+    })
+
     it('鉤子之契約檢查: 玩具來源皆合; 植入「鍵不依時間序」「keysOf重複」「合併刪鍵」皆被抓到', function() {
         let d = makeDailyAdapter({ days: [] })
         let body = Buffer.from(JSON.stringify({ day: '2026-01-02', rows: [{ id: 'a', v: 1 }, { id: 'b', v: 2 }] }))

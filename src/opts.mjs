@@ -108,6 +108,7 @@ let isIntIn = (v, min, max) => {
 
 /**
  * 讀取執行參數(無效改用預設，不拋；opt.debug為true時警告)。defaults為來源所給之預設(工廠類之設定，不合即同步拋)：timeRequestGap、timeRequest、timeGrace、userAgent(null為不送)必給；timeSyncInterval給了(同步之入口)才讀opt.timeSyncInterval。retryTimes(3)、timeRetry(1000)、timeRetryMax(60000)、netFailTimes(3)、useShowLog(false)之預設為底層所定。onTrace取快照之原值，非函數視為未給。
+ * 範圍：timeRequest為1~300000毫秒；retryTimes、timeRetry、timeRetryMax、timeRequestGap、timeSyncInterval至多2147483647(毫秒或次)；timeGrace為非負安全整數之毫秒(0~9007199254740991，約28.5萬年；不是計時器之延遲，只與時刻相加比較，故不受計時器之上限)，超出範圍者改用預設。
  *
  * @function readRun
  * @param {Function} rd - readerOf之回傳
@@ -140,7 +141,7 @@ let readRun = (rd, defaults) => {
     let timeRequest = rd.int('timeRequest', dReq, { use: 'timer', min: 1, max: 300000 }, 'a positive integer of at most 300000')
     let timeRequestGap = rd.int('timeRequestGap', dGap, { use: 'timer', max: M }, 'a non-negative integer of at most 2147483647')
     let netFailTimes = rd.int('netFailTimes', 3, { use: 'count' }, 'a non-negative integer')
-    let timeGrace = rd.int('timeGrace', dGrace, { use: 'timer' }, 'a non-negative integer')
+    let timeGrace = rd.int('timeGrace', dGrace, { use: 'safe', min: 0 }, 'a non-negative integer') //不是計時器之延遲(只與時刻相加比較): 依dspec §3.2 N2之範圍子型與K6以非負安全整數讀取, 不受計時器上限(約24.8日)所限
     let timeSyncInterval = hasSync ? rd.int('timeSyncInterval', dSync, { use: 'timer', min: 1 }, 'a positive integer') : null
     let f = rd.read('onTrace')
     let onTrace = typeof f === 'function' ? f : null

@@ -129,6 +129,34 @@ describe('unit-gate', function() {
         assert.strictEqual(clock.mono(), 0)
     })
 
+    it('R3: 已取之快照再傳入takeTimers原樣回傳(時基為原注入之物件), 不同快照之同一注入物共用冷卻', async function() {
+        let clock = createFakeTimers()
+        let t1 = takeTimers(clock, 't')
+        assert.strictEqual(takeTimers(t1, 't'), t1)
+        assert.strictEqual(takeTimers(t1, 't').base, clock)
+        let t2 = takeTimers(clock, 't') //另一次呼叫之快照
+        block(t1, 'key', 'h1', 99999)
+        let r = await acquire(takeTimers(t2, 't'), 'h1', 's', { gap: 0, limit: 1, maxWaitBlocked: 0, signal: null })
+        assert.strictEqual(r.kind, 'blocked')
+    })
+
+    it('R3: 本套件之他份副本(另一個模組實例)所取之快照與真時鐘亦原樣回傳(時基不分裂, 冷卻共用); 未登記而base為real者視為真時鐘', async function() {
+        let B = await import('../src/timers.mjs?copy=b') //同一行程內之另一份副本
+        assert.notStrictEqual(B.takeTimers, takeTimers)
+        let clock = createFakeTimers()
+        let tA = takeTimers(clock, 't')
+        let tB = B.takeTimers(tA, 't')
+        assert.strictEqual(tB, tA, '他份副本取之快照原樣回傳')
+        assert.strictEqual(tB.base, clock)
+        block(tA, 'key', 'h2', 99999)
+        let r = await acquire(B.takeTimers(tA, 't'), 'h2', 's', { gap: 0, limit: 1, maxWaitBlocked: 0, signal: null })
+        assert.strictEqual(r.kind, 'blocked', '經他份副本傳入之快照受同一冷卻')
+        assert.strictEqual(takeTimers(B.realTimers, 't'), B.realTimers)
+        assert.strictEqual(takeTimers(B.realTimers, 't').base, 'real')
+        let old = { base: 'real', now: () => 0, mono: () => 0, sleep: async () => {}, timeout: () => 0, cancel: () => {} } //未登記快照之舊版副本之真時鐘
+        assert.strictEqual(takeTimers(old, 't').base, 'real')
+    })
+
     it('resetGates清空狀態', async function() {
         let { t } = mk()
         block(t, 'key', 'h1', 99999)

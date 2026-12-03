@@ -91,9 +91,9 @@ let errCodeOf = (err) => {
 
 /**
  * 讀單位檔(內部使用；非同步)：
- * - 表頭不存在者為 { state: 'absent' }(含只有本體之寫到一半者)。
+ * - 兩檔皆不存在者為 { state: 'absent' }。
  * - 檔案存在而無法讀取(ENOENT以外之錯誤，如被占用、無權限)為 { state: 'error', code }：不是壞檔，呼叫端不得據以重抓覆寫。
- * - 其他不合為 { state: 'bad', why, head, body }：表頭非JSON或形狀不合、本體不存在、無法解壓、解壓後之大小或SHA-256與表頭不符、endpoint與期望不同(why為'endpoint'；其餘欄位皆合)。本體可解壓者body為解壓後之Buffer(供呼叫端以checkStored判斷可否作為依鍵提交之基準，不致因壞檔而丟失舊鍵)，否則為null。
+ * - 其他不合為 { state: 'bad', why, head, body }：只有本體(寫到一半；why為'headMissing')、表頭非JSON或形狀不合、本體不存在、無法解壓、解壓後之大小或SHA-256與表頭不符、endpoint與期望不同(why為'endpoint'；其餘欄位皆合)。本體可解壓者body為解壓後之Buffer(供呼叫端以checkStored判斷可否作為依鍵提交之基準，不致因壞檔而丟失舊鍵)，否則為null。
  * - 合格者為 { state: 'ok', head, body }。
  * 本函數只驗檔之完整與配對，正文之涵蓋與格式由來源之checkStored驗。
  *
@@ -109,8 +109,8 @@ let readUnit = async (files, want) => {
         txt = await fs.promises.readFile(files.fpHead, 'utf8')
     }
     catch (err) {
-        if (err && err.code === 'ENOENT') {
-            return { state: 'absent', why: '', head: null, body: null }
+        if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) { //ENOTDIR: 路徑中段不是資料夾, 檔不可能存在
+            return readBodyOnly(files)
         }
         return { state: 'error', why: 'headRead', code: errCodeOf(err), head: null, body: null }
     }
@@ -150,6 +150,39 @@ let readUnit = async (files, want) => {
         return { state: 'bad', why: 'endpoint', head, body }
     }
     return { state: 'ok', why: '', head, body }
+}
+
+
+//readBodyOnly, 表頭不存在時: 本體亦不存在為absent; 只有本體(寫到一半)為bad(headMissing; 可解壓者附本體, 原位元組不因被當成不存在而遭覆寫)
+let readBodyOnly = async (files) => {
+    let gz = null
+    try {
+        gz = await fs.promises.readFile(files.fpBody)
+    }
+    catch (err) {
+        if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+            return { state: 'absent', why: '', head: null, body: null }
+        }
+        return { state: 'error', why: 'bodyRead', code: errCodeOf(err), head: null, body: null }
+    }
+    return { state: 'bad', why: 'headMissing', head: null, body: await gunzip(gz) }
+}
+
+
+/**
+ * 只寫表頭(內部使用；本體未變而表頭之取得時刻須更新時)：head須為makeHead以同一本體所組者(大小與SHA-256不變，兩檔仍配對)。失敗回傳 { error }。
+ *
+ * @function writeHead
+ * @param {Object} files - unitFiles之回傳
+ * @param {Object} head - makeHead之回傳
+ * @returns {Object} 回傳 { ok: true } 或 { error }
+ */
+let writeHead = (files, head) => {
+    let w = fsWriteTextAtomic(files.fpHead, `${JSON.stringify(head, null, 2)}\n`)
+    if (w.error) {
+        return { error: codeOfError(w.error) }
+    }
+    return { ok: true }
 }
 
 
@@ -212,4 +245,4 @@ let codeOfError = (e) => {
 }
 
 
-export { HEAD_V, STATES, unitFiles, sha256Of, isHead, readUnit, makeHead, writeUnit }
+export { HEAD_V, STATES, unitFiles, sha256Of, isHead, readUnit, makeHead, writeUnit, writeHead }

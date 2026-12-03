@@ -327,7 +327,7 @@ let keyOfUrl = (gateKeyOf, url) => {
 
 /**
  * 建立請求端(工廠；設定給了而無效即同步拋固定訊息，不帶值)。請求端之fetch為底層之唯一請求入口：每次送出(含重試)前經以鍵節制(gateKeyOf，預設為主機；同鍵之間隔取前後兩者之較大者、同鍵在途上限inflight)；冷卻中之鍵或來源，剩餘不超過retry.timeRetryMax者等待，超過者不送出(回傳kind為'notRequested'、halted為true)。
- * 回應之分類：先經settings.classifyStatus(status, headers, body)(選用；回傳非null者採用，可帶halt)，再經通用之HTTP分類，HTTP 2xx者交fetch之classify(body, response)：其回傳 { kind, retry, halt, code, result }，kind為'ok'、'empty'(來源回無資料；不重試)、'invalidResponse'(重試)、'unknownFormat'或'badRequest'(不重試)等；classify拋錯歸'unknownFormat'。
+ * 回應之分類：先經settings.classifyStatus(status, headers, body)(選用；回傳非null者採用，可帶halt)，再經通用之HTTP分類，HTTP 2xx者交fetch之classify(body, response)：其回傳 { kind, retry, halt, code, result }，kind為'ok'、'empty'(來源回無資料；不重試)、'invalidResponse'(重試)、'unknownFormat'或'badRequest'(不重試)等；classify拋錯歸'unknownFormat'。classify只驗回應之形狀(非預期之頁面、結構不符)：逐列之內容檢核宜於來源之obtain以 { kind: 'invalid' } 回報(只該單位失敗)，不宜歸'invalidResponse'——後者用盡重試即停抓同鍵，一個決定性之壞列會停掉同主機之全部報表。
  * 重試：第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429或503附Retry-After者改等其值(並設同鍵之冷卻)，超過timeRetryMax者不再重試(429另停抓)。分類帶halt('key'或'source')者立即停抓；429、403或invalidResponse用盡重試者停抓('key')。停抓即設冷卻(Retry-After之值，無則timeHaltCooldown；至多24小時)，行程內跨輪有效、到期解除。signal停止者於送出前與等待中生效(回傳kind為'stopped')。redirect為'sameOrigin'時同一次送出內之跟隨不另經節制(已知限制)。
  *
  * @function createRequester

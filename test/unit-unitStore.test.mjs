@@ -44,12 +44,23 @@ describe('unit-unitStore', function() {
         assert.strictEqual(r.head.sha256, sha256Of(body))
     })
 
-    it('表頭不存在(含只有本體之寫到一半)為absent', async function() {
+    it('兩檔皆不存在為absent; 只有本體(寫到一半)為bad(headMissing, 可解壓者附本體, 不當成不存在而遭覆寫; R8)', async function() {
         let files = unitFiles(fd, ['daily'], '2026', '2026-01-02')
         assert.strictEqual((await readUnit(files, want)).state, 'absent')
         fs.mkdirSync(path.dirname(files.fpBody), { recursive: true })
         fs.writeFileSync(files.fpBody, zlib.gzipSync(Buffer.from('x')))
-        assert.strictEqual((await readUnit(files, want)).state, 'absent')
+        let r = await readUnit(files, want)
+        assert.deepStrictEqual([r.state, r.why, r.body.toString('utf8')], ['bad', 'headMissing', 'x'])
+        fs.writeFileSync(files.fpBody, Buffer.from('not gzip'))
+        let r2 = await readUnit(files, want)
+        assert.deepStrictEqual([r2.state, r2.why, r2.body], ['bad', 'headMissing', null])
+    })
+
+    it('路徑中段不是資料夾(ENOTDIR等)為absent', async function() {
+        fs.mkdirSync(path.join(fd, 'daily'), { recursive: true })
+        fs.writeFileSync(path.join(fd, 'daily', '2026'), 'file in the way')
+        let r = await readUnit(unitFiles(fd, ['daily'], '2026', '2026-01-02'), want)
+        assert.strictEqual(r.state, 'absent')
     })
 
     it('表頭寫入失敗(兩檔提交之配對; R2): 舊表頭配新本體即因SHA-256不符判為壞檔', async function() {

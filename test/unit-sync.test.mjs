@@ -1,6 +1,7 @@
 import assert from 'assert'
 import { createSync } from '../src/WDwdataSource.mjs'
 import { createFakeTimers, waitUntil } from './tools/fakeTimers.mjs'
+import { stopAtSyncDone } from './tools/syncStop.mjs'
 
 
 //規格: sgud/rule/rulebook.md 之 SRC-SYNC-1(run先排下一輪再立即執行一輪; 未結束之輪到點略過〔syncSkip〕; 失敗只印固定詞彙; stop後不再呼叫觀察回調、onStop回呼使進行中之輪立即停止等待; 計時器經注入之timers〔X15〕)
@@ -9,10 +10,11 @@ import { createFakeTimers, waitUntil } from './tools/fakeTimers.mjs'
 
 describe('unit-sync', function() {
 
-    it('run立即執行一輪; 推進一個間隔再執行一輪; syncDone帶status與kind(不帶路徑)', async function() {
+    it('run立即執行一輪; 推進一個間隔再執行一輪; syncDone帶status與kind(不帶路徑); 於第2個syncDone之回調內同步停止(stopAtSyncDone)', async function() {
         let clock = createFakeTimers()
-        let ev = []
-        let sc = createSync(async () => ({ status: 'saved', kind: '', fd: 'C:/secret' }), { timeSyncInterval: 60000, label: 'demo', timers: clock, onTrace: (e) => ev.push(e) })
+        let st = stopAtSyncDone(2)
+        let ev = st.events
+        let sc = st.bind(createSync(async () => ({ status: 'saved', kind: '', fd: 'C:/secret' }), { timeSyncInterval: 60000, label: 'demo', timers: clock, onTrace: st.onTrace }))
         sc.run()
         await waitUntil(() => ev.filter((e) => e.type === 'syncDone').length === 1)
         assert.deepStrictEqual(ev.map((e) => ({ ...e })), [{ type: 'syncRun', n: 1 }, { type: 'syncDone', n: 1, status: 'saved', kind: '' }])
@@ -20,11 +22,46 @@ describe('unit-sync', function() {
         clock.advance(59999)
         assert.strictEqual(ev.length, 2) //未到間隔(以假時鐘斷言, 不以真實之否定窗)
         clock.advance(1)
-        await waitUntil(() => ev.filter((e) => e.type === 'syncDone').length === 2)
+        let done = await st.done
+        assert.strictEqual(done.n, 2)
         assert.strictEqual(ev[2].type, 'syncRun')
         assert.strictEqual(ev[2].n, 2)
-        sc.stop()
+        assert.strictEqual(clock.pending(), 0, 'stop已於回調內完成: 無下一輪之計時器')
+        clock.advance(600000)
+        assert.strictEqual(ev.length, 4, 'stop後不再有輪次與事件')
+    })
+
+    it('stopAtSyncDone: 第n個syncDone之前bind者亦生效; n須為正整數', async function() {
+        let clock = createFakeTimers()
+        let st = stopAtSyncDone(1)
+        let sc = createSync(async () => ({ status: 'upToDate', kind: '' }), { timeSyncInterval: 1000, label: 'demo', timers: clock, onTrace: st.onTrace })
+        sc.run()
+        st.bind(sc)
+        await st.done
         assert.strictEqual(clock.pending(), 0)
+        assert.throws(() => stopAtSyncDone(0), /^Error: invalid n: must be a positive integer$/)
+    })
+
+    it('stopAtSyncDone: 停止於回調返回前同步完成(不延後至微任務); 另轉之回調拋錯亦已停止且done照結; 另轉回調之回傳值原樣交回', async function() {
+        let calls = []
+        let fake = { stop: () => calls.push('stop') }
+        let st = stopAtSyncDone(2, {
+            onTrace: (e) => {
+                calls.push(`cb:${e.type}`)
+                if (e.type === 'syncDone' && calls.filter((x) => x === 'cb:syncDone').length === 2) {
+                    throw new Error('x')
+                }
+                return 'rv'
+            }
+        })
+        st.bind(fake)
+        assert.strictEqual(st.onTrace({ type: 'syncRun' }), 'rv')
+        st.onTrace({ type: 'syncDone' })
+        assert.deepStrictEqual(calls, ['cb:syncRun', 'cb:syncDone'], '第1個不停')
+        assert.throws(() => st.onTrace({ type: 'syncDone' }), /^Error: x$/)
+        assert.deepStrictEqual(calls.slice(2), ['stop', 'cb:syncDone'], '回調返回前已停止(先於另轉之回調)')
+        let e = await st.done
+        assert.strictEqual(e.type, 'syncDone')
     })
 
     it('上一輪未結束時到點之輪略過(syncSkip), 不重入', async function() {
@@ -85,17 +122,17 @@ describe('unit-sync', function() {
 
     it('某輪失敗只印固定詞彙(錯誤之種類與代碼, 不含訊息原文與資料名稱), syncDone之status為error', async function() {
         let clock = createFakeTimers()
-        let ev = []
+        let st = stopAtSyncDone(1)
+        let ev = st.events
         let logs = []
         let orig = console.log
         console.log = (...a) => logs.push(a.join(' '))
         try {
-            let sc = createSync(async () => {
+            let sc = st.bind(createSync(async () => {
                 throw Object.assign(new Error('secret-name C:/x/y'), { code: 'EACCES' })
-            }, { timeSyncInterval: 1000, label: 'demo', timers: clock, onTrace: (e) => ev.push(e) })
+            }, { timeSyncInterval: 1000, label: 'demo', timers: clock, onTrace: st.onTrace }))
             sc.run()
-            await waitUntil(() => ev.some((e) => e.type === 'syncDone'))
-            sc.stop()
+            await st.done
         }
         finally {
             console.log = orig

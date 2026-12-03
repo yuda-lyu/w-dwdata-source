@@ -34,11 +34,20 @@ Node.js 18 or later (built-in `fetch`). Runtime dependency: `wsemi` only.
 
 ### 鉤子(`defineAdapter`;21 個,未列之鍵即拒)
 
-`source`、`dir`、`bucketOf`、`datasets`、`clock`、`fmt`、`commit`(`'replace'` 或 `'merge'`)、`keysOf(parsed)`、`listUnits(env)`、`unitKeyOfDay(day)`、`isUnitKey(key)`、`isOpen(unit, env)`、`obtain(unit, env)`、`classifyEmpty(unit, emptyResult, now)`、`checkStored(body, head, unit, codes)`、`isMissing(parsed, dataset)`、`rowsOf(parsed, dataset, range)`、`mergeBodies(oldParsed, newParsed)`、`redirect`、`gateKeyOf(url)`、`classifyStatus(status, headers, body)`.
+`source`、`dir`、`bucketOf`、`datasets`、`clock`、`fmt`、`commit`(`'replace'` 或 `'merge'`)、`keysOf(parsed)`、`listUnits(env)`、`unitKeyOfDay(day)`、`isUnitKey(key)`、`isOpen(unit, env, stored)`、`obtain(unit, env)`、`classifyEmpty(unit, emptyResult, now)`(`now` 為現在之毫秒)、`checkStored(body, head, unit, codes)`、`isMissing(parsed, dataset)`、`rowsOf(parsed, dataset, range)`、`mergeBodies(oldParsed, newParsed)`、`redirect`、`gateKeyOf(url)`、`classifyStatus(status, headers, body)`.
 
-- `obtain` 為單一取得鉤子:`env.fetch(req, classify)` 經底層之節制、重試與停抓;`env.cache`(一輪內之 Map)使一個請求可供多個單位(如一次取全史再分月),`env.needed`(本輪須取之單位鍵)供來源合併相鄰之缺單位;分頁與跨頁去重留在來源.
+- `obtain` 為單一取得鉤子:`env.fetch(req, classify, { label })` 經底層之節制、重試與停抓(`label` 為紀錄用之請求標籤,如輔助請求之月份);`env.cache`(本報表一輪內之 Map;`listUnits` 與 `obtain` 共用)使一個請求可供多個單位(如一次取全史再分月),`env.shared`(同一次 `runSave` 呼叫內同一來源之各報表共用之 Map,不跨呼叫留存)供交易日曆等輔助資料,`env.needed`(本輪須取之單位鍵)供來源合併相鄰之缺單位;分頁與跨頁去重留在來源.
+- **逐列之內容檢核在 `obtain` 以 `{ kind: 'invalid', code }` 回報**(只該單位失敗);`env.fetch` 之 `classify` 只驗回應之形狀.列級之不合若歸 `invalidResponse`,會用盡重試而停抓同鍵,一個決定性之壞列會停掉同主機之全部報表.
+- **本輪之已存狀態**(整報表讀完才判開放與取得):`env.stored(key)` → `{ state, fetchedAt }`(`state` 為 `'data'`、`'unconfirmed'`、`'notListed'`、`'closed'`、`'absent'`、`'bad'`、`'error'`;本輪之快照)、`env.storedKeys(state = 'data')`、`env.readStored(key)`(讀取時之磁碟上該單位之完整 parsed;本輪已補存者即為新內容,可與 `env.stored` 不同步).`checkStored` 之 `codes` 只為效能,不得據以推斷呼叫之階段.
+- **開放中之單位**:`isOpen(unit, env, stored)` 之 `stored` 即該單位之已存狀態(以此為準),可表達「已存本體取得於單位結束前 ⇒ 仍開放」(月中取得之月於月後重取一次並依鍵提交);重取而本體位元組相同時,底層以新之取得時刻再問一次 `isOpen`(`env.stored` 亦為新狀態),轉為 false 者只更新表頭,其後不再重取;新回應未涵蓋舊鍵(`notInResponse`)者取得時刻不前進(仍開放、每輪回報).只更新表頭者計入 `nUnchanged`(以 `unit` 事件之 `refreshed` 觀察).
+- **一請求供多單位(快取)者帶回取得時刻**:`env.fetch` 之結果帶 `fetchedAt`(呼叫時之毫秒);以快取之回應供他單位時,`obtain` 回 `{ kind: 'ok', body, fetchedAt }`,表頭以該時刻為取得時刻(處理中跨過單位結束者不致誤記為結束後取得).
 - 提交依鍵:`replace` 之新鍵集須涵蓋舊鍵集才寫(否則保留舊檔並記入 `shrunk`);`merge` 以穩定鍵合併,舊鍵保留並記入 `notInResponse`.兩者皆不自動刪除舊鍵.
-- 寫前以 `checkStored` 驗新本體;新舊本體位元組相同不寫;表頭帶本體之 SHA-256 與端點,不符即重抓.
+- 寫前以 `checkStored` 驗新本體;新舊本體位元組相同不寫本體(開放中者見上,只更新表頭);表頭帶本體之 SHA-256 與端點,不符即重抓.已存之檔不合格(壞檔、只有本體、完整解析不過者;只有端點不同之合格記號除外)而本輪無資料可寫者不覆寫、不寫記號,`failed` 記 `kind: 'unrepaired'`;確認可棄者刪除該單位之兩檔,下輪即重建.
+- `failed` 每筆為 `{ source, report, unit, kind, httpStatus, attempts, request }`:`request` 為該失敗所屬之 `env.fetch` 之呼叫序號(同一次呼叫內自 1 起;停抓而未送出者亦占一號,attempts 為 0);一個請求供多個單位而失敗時(如全史之請求),各單位一筆、帶同一 `request`;`obtain` 回 `{ kind: 'invalid', code, request }`(帶判定所依之 `env.fetch` 結果之 `request`)者亦保留.
+- **全史型來源要「範圍內全部單位皆重取並依鍵核對」**:以 `refetchRecent` 給不小於單位數之值(來源以 settings 傳 `Number.MAX_SAFE_INTEGER`;經使用者之 `opt.refetchRecent` 至多 4294967295),不另設選項.
+- **分頁型來源核對回應完整**:`listUnits` 以一個計數查詢取各單位之列數存入 `env.shared`/`env.cache`,`obtain` 所得之列數不符者(含整年漏回)回 `{ kind: 'invalid', code: 'incomplete' }`,計數缺該單位者不當成零(`noCount`),頁序不是本頁加 1 或終頁者回 `invalid`(不無限請求)(範例:`test/tools/toyAdapters.mjs` 之 `makeYearlyAdapter({ verifyCounts: true })`).
+- 同一個注入之 `timers` 於多次呼叫共用同一份節制與停抓冷卻(與真時鐘相同;同一行程內本套件之他份副本亦共用).
+- **下載與讀取之分類與存檔一致**:`runDownload` 遇 obtain 回 `{ kind: 'invalid' }` 者回 `{ ok: false, rows: null, kind: 'invalid' }`(1.0.1 為 `obtainError`;依 `kind` 分派之呼叫端須補 `invalid` 之分支;回 `{ kind: 'ok' }` 而本體非 Buffer 者為 `invalidBody`,與 `runSave` 同;仍遇第一個失敗即返回).`runRead` 亦列只有本體之單位(表頭遺失;鍵經 `isUnitKey`、所在之分桶與 `bucketOf(key)` 相符且在範圍內之 `.body.gz` 檔),重讀仍缺表頭即 reject `invalid data file: …`(與壞檔同一訊息,不靜默少列;無法讀取者仍為 `can not read data file: …`);分桶或鍵不合、範圍外之孤立本體與同名之資料夾略過.確認可棄者刪該單位之本體,或重新存檔補回.
 
 #### Example:
 ```alias
@@ -86,7 +95,7 @@ let saveDemo = async (name, opt) => {
 
 ## 測試輔助(`test/tools/`,隨包發布)
 
-`fakeTimers.mjs`(假時鐘與以事件推進之 `traceAdvance`)、`fakeServer.mjs`(本機假伺服器,`listen(0)`)、`netGuard.mjs`(擋非本機之連線)、`resetGates.mjs`(重設節制狀態)、`adapterContract.mjs`(鉤子之契約檢查)、`toyAdapters.mjs`(契約測試之玩具來源:日單位 replace、一請求全史分月 merge、相鄰缺年分頁 merge).
+`fakeTimers.mjs`(假時鐘與以事件推進之 `traceAdvance`)、`fakeServer.mjs`(本機假伺服器,`listen(0)`)、`netGuard.mjs`(擋非本機之連線)、`resetGates.mjs`(重設節制狀態)、`adapterContract.mjs`(鉤子之契約檢查:以 codes 為 null 之 parsed 驗 keysOf,非空本體得空鍵者不合)、`syncStop.mjs`(`stopAtSyncDone(n)`:於第 n 個 `syncDone` 之觀察回調內同步停止同步任務)、`toyAdapters.mjs`(契約測試之玩具來源:日單位 replace、一請求全史分月 merge、相鄰缺年分頁 merge 含計數核對之範例);開發用:`mutate.mjs` 與 `mutations.mjs`(變異驗證之跑器與清單,`node test/tools/mutate.mjs --out ./tmp/<案名>`).
 
 ## Test
 
@@ -97,13 +106,14 @@ npm test
 | 檔 | 案數 | 內容 |
 |---|---|---|
 | `unit-retryAfter` | 8 | Retry-After 之整數秒、三種 HTTP 日期、多值、不合 |
-| `unit-gate` | 8 | 以鍵節制之間隔、在途上限、冷卻、時基 |
-| `unit-opts` | 15 | 選項之讀取與拒收,訊息不帶值 |
-| `unit-adapter` | 6 | 鉤子之驗證、時差時鐘、契約檢查 |
-| `unit-unitStore` | 8 | 單位檔之雜湊、端點、配對、無法讀取 |
-| `unit-sync` | 6 | 定時同步(假時鐘) |
+| `unit-gate` | 10 | 以鍵節制之間隔、在途上限、冷卻、時基、快照不再包層(含他份副本) |
+| `unit-opts` | 16 | 選項之讀取與拒收,訊息不帶值 |
+| `unit-adapter` | 8 | 鉤子之驗證、時差時鐘、契約檢查(含 merges 之鍵形狀) |
+| `unit-unitStore` | 9 | 單位檔之雜湊、端點、配對、無法讀取、只有本體 |
+| `unit-sync` | 8 | 定時同步(假時鐘、stopAtSyncDone) |
 | `unit-exports` | 3 | 公開面、不含特定來源 |
 | `api-request` | 18 | 請求端(本機假伺服器) |
 | `api-units` | 32 | 單位迴圈與提交(三種玩具來源) |
+| `api-unitsAdopter` | 26 | 採用端回饋之修正:冷卻跨呼叫、壞檔不覆寫、isOpen之stored與表頭更新、env.stored、輔助請求之標籤與共用、計數核對、failed之request;下載與讀取之分類與存檔一致 |
 
 刪除資料須使用者決定:新回應少鍵(`shrunk`)或舊鍵不在新回應(`notInResponse`)時,底層保留舊檔並每輪回報(status 為 `anomaly`);確認來源已合法刪除者,刪除該單位之 `.head.json` 與 `.body.gz` 後再存檔即以新回應為準.

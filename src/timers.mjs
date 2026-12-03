@@ -25,6 +25,22 @@ let realTimers = Object.freeze({
 })
 
 
+//SNAP_KEY, takeTimers之回傳(快照)之登記: globalThis[Symbol.for('w-dwdata-source.timers.v1')]為WeakSet, 本套件之各份副本共用(他份副本取之快照再傳入亦原樣回傳, 時基不分裂); 形狀為跨版本之契約, 改變時改用新鍵
+let SNAP_KEY = Symbol.for('w-dwdata-source.timers.v1')
+
+
+//snapshots, 取得快照之登記(無則建立)
+let snapshots = () => {
+    let s = globalThis[SNAP_KEY]
+    if (!(s instanceof WeakSet)) {
+        s = new WeakSet()
+        globalThis[SNAP_KEY] = s
+    }
+    return s
+}
+snapshots().add(realTimers) //真時鐘亦登記: 他份副本之realTimers原樣回傳(時基'real')
+
+
 //TIMER_FNS, timers須具備之函數
 let TIMER_FNS = ['now', 'mono', 'sleep', 'timeout', 'cancel']
 
@@ -55,10 +71,10 @@ let isTimers = (t) => {
 
 
 /**
- * 取timers之快照(內部使用)：未給(undefined)為realTimers；給了須合格，否則拋'invalid <label>: must be an object with functions now, mono, sleep, timeout and cancel'。快照之base為時基之識別(真時鐘為'real'，其他為該物件本身)，供節制器分開不同時基之狀態。
+ * 取timers之快照(內部使用)：未給(undefined)為realTimers；給了須合格，否則拋'invalid <label>: must be an object with functions now, mono, sleep, timeout and cancel'。快照之base為時基之識別(真時鐘為'real'，其他為呼叫端注入之物件本身)，供節制器分開不同時基之狀態；已取之快照原樣回傳(不再包一層，使同一注入物於多次呼叫、各層之請求端共用同一份節制與冷卻)。
  *
  * @function takeTimers
- * @param {*} t - 呼叫端給之timers
+ * @param {*} t - 呼叫端給之timers(或本函數之回傳)
  * @param {String} label - 訊息之名稱(如'settings.timers')
  * @returns {Object} 回傳凍結之 { base, now, mono, sleep, timeout, cancel }
  */
@@ -66,19 +82,22 @@ let takeTimers = (t, label) => {
     if (t === undefined || t === realTimers) {
         return realTimers
     }
+    if (t !== null && typeof t === 'object' && snapshots().has(t)) {
+        return t //已取之快照(含本套件他份副本所取者): 其base即原注入之物件
+    }
     if (!isTimers(t)) {
         throw new Error(`invalid ${label}: must be an object with functions now, mono, sleep, timeout and cancel`)
     }
     let base = t
     try {
         if (t.base === 'real') {
-            base = 'real' //同為真時鐘(如本套件之他份副本之realTimers)者共用狀態
+            base = 'real' //同為真時鐘(如本套件未登記快照之舊版副本之realTimers)者共用狀態
         }
     }
     catch (err) {
         base = t
     }
-    return Object.freeze({
+    let snap = Object.freeze({
         base,
         now: t.now.bind(t),
         mono: t.mono.bind(t),
@@ -86,6 +105,8 @@ let takeTimers = (t, label) => {
         timeout: t.timeout.bind(t),
         cancel: t.cancel.bind(t),
     })
+    snapshots().add(snap)
+    return snap
 }
 
 

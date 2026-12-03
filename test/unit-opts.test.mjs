@@ -68,6 +68,20 @@ describe('unit-opts', function() {
         assert.strictEqual(r2.retryTimes, 2147483647)
     })
 
+    it('R5: timeGrace以非負安全整數讀取(不受計時器上限約24.8日所限): 來源預設60日、使用者給20年皆收; 負數、小數、超出安全整數改用預設', function() {
+        let D60 = 60 * 86400000
+        let Y20 = 20 * 365 * 86400000
+        assert.ok(Y20 > 2147483647 && D60 > 2147483647)
+        assert.strictEqual(readRun(rdOf(undefined), { ...DEF, timeGrace: D60 }).timeGrace, D60)
+        assert.strictEqual(readRun(rdOf({ timeGrace: Y20 }), DEF).timeGrace, Y20)
+        assert.strictEqual(readRun(rdOf({ timeGrace: String(Y20) }), DEF).timeGrace, Y20) //K4
+        assert.strictEqual(readRun(rdOf({ timeGrace: Number.MAX_SAFE_INTEGER }), DEF).timeGrace, Number.MAX_SAFE_INTEGER, '最大之安全整數亦收(無另設上限)')
+        assert.strictEqual(readRun(rdOf({ timeGrace: 0 }), DEF).timeGrace, 0, '下界0')
+        for (let v of [-1, 1.5, 2 ** 53, 'x']) {
+            assert.strictEqual(readRun(rdOf({ timeGrace: v }), DEF).timeGrace, DEF.timeGrace)
+        }
+    })
+
     it('readRun: 來源之預設不合即同步拋(工廠類之設定)', function() {
         throwsNoValue(() => readRun(rdOf(undefined), { ...DEF, timeRequest: 0 }), 'invalid defaults.timeRequest: must be a positive integer of at most 300000')
         throwsNoValue(() => readRun(rdOf(undefined), { ...DEF, userAgent: undefined }), 'invalid defaults.userAgent: must be null or a string of 1 to 256 visible ASCII characters')

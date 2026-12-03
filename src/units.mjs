@@ -8,7 +8,7 @@ import { takeTimers, isStopped } from './timers.mjs'
 import { KINDS, createRequester, keyOfUrl } from './request.mjs'
 import { isAdapter } from './adapter.mjs'
 import { toEndpoint, showCode, showId } from './opts.mjs'
-import { unitFiles, readUnit, makeHead, writeUnit } from './unitStore.mjs'
+import { unitFiles, readUnit, makeHead, writeUnit, writeHead } from './unitStore.mjs'
 
 
 //units, 單位迴圈(列單位 → 判斷已存 → 取得 → 驗證 → 提交 → 記帳; 設計報告§6.3): 迴圈不判斷任何來源, 只經鉤子詢問
@@ -75,6 +75,17 @@ let safeCheck = (adapter, body, head, unit, codes) => {
 }
 
 
+//isOpenSafe, 呼叫isOpen(unit, env, stored); 拋錯者視為開放中(重取, 不靜默略過)
+let isOpenSafe = (adapter, u, env, stored) => {
+    try {
+        return adapter.isOpen(u, env, stored) === true
+    }
+    catch (err) {
+        return true
+    }
+}
+
+
 /**
  * 建立一次執行之累計(內部使用)：attempts、kind(最後一個失敗之請求之分類)、停抓之鍵與來源、各鍵之連續連線失敗數、各來源之請求端。
  *
@@ -102,8 +113,25 @@ let newRun = (rs, timers, signal) => {
         haltedSources: new Set(),
         netFails: new Map(),
         requesters: new Map(),
+        seq: 0, //env.fetch之呼叫序號(failed之request)
+        shared: new Map(), //來源代號 → 該來源之各報表共用之Map(只在本次呼叫內)
     }
 }
+
+
+//sharedOf, 同一次呼叫內同一來源之各報表共用之Map(env.shared; 不跨呼叫留存)
+let sharedOf = (run, source) => {
+    let m = run.shared.get(source)
+    if (m === undefined) {
+        m = new Map()
+        run.shared.set(source, m)
+    }
+    return m
+}
+
+
+//requestOf, 來源回傳之物件所帶之request(本次呼叫內已發之env.fetch序號者保留, 其他為null)
+let requestOf = (run, o) => (Number.isSafeInteger(o.request) && o.request > 0 && o.request <= run.seq ? o.request : null)
 
 
 //requesterOf, 該鉤子之請求端(一次執行內共用; 節制狀態在節制器, 跨執行共用)
@@ -137,19 +165,29 @@ let requesterOf = (run, adapter) => {
 
 
 /**
- * 經底層送出一個請求並記入累計(內部使用；env.fetch)：已停抓之鍵或來源不送，回傳kind為'notRequested'；停抓(halted)與同鍵連續netFailTimes次連線層失敗(network、timeout)使該鍵(或來源)於本次執行停抓；失敗時以console.log印出固定格式(來源、報表、單位鍵與代碼；不含網址、路徑與資料名稱)。
+ * 經底層送出一個請求並記入累計(內部使用；env.fetch)：已停抓之鍵或來源不送，回傳kind為'notRequested'；停抓(halted)與同鍵連續netFailTimes次連線層失敗(network、timeout)使該鍵(或來源)於本次執行停抓；失敗時以console.log印出固定格式(來源、報表、單位鍵、請求之標籤與代碼；不含網址、路徑與資料名稱)。回傳之物件另帶request(本次呼叫內env.fetch之呼叫序號，自1起；停抓而未送出者〔notRequested，attempts為0〕亦占一號；同一請求之結果供多個單位時，各單位之failed帶同一序號)與fetchedAt(呼叫時之毫秒，不晚於實際送出；來源快取其結果供他單位時，以obtain之回傳帶回)。
  *
  * @async
  * @function runFetch
  * @param {Object} run - newRun之回傳
  * @param {Object} adapter - 鉤子
- * @param {String|null} unitKey - 單位鍵(供紀錄；listUnits時為null)
+ * @param {String|null} unitKey - 單位鍵(供紀錄；listUnits時為null，紀錄為'list')
  * @param {Object} req - 請求
  * @param {Function} classify - 本體之分類
- * @returns {Promise} resolve回傳請求端fetch之回傳
+ * @param {*} [opt] - { label }(選用；紀錄用之請求標籤，如輔助請求之月份；經showId遮罩)
+ * @returns {Promise} resolve回傳請求端fetch之回傳(另帶request)
  */
-let runFetch = async (run, adapter, unitKey, req, classify) => {
+let runFetch = async (run, adapter, unitKey, req, classify, opt) => {
     let rs = run.rs
+    let request = ++run.seq
+    let fetchedAt = run.timers.now() //呼叫時刻(不晚於實際送出; 供來源快取後以obtain之fetchedAt回報)
+    let label = null
+    try {
+        label = isPlainObj(opt) && typeof opt.label === 'string' && opt.label !== '' ? showId(opt.label) : null
+    }
+    catch (err) {
+        label = null
+    }
     let key = null
     try {
         key = keyOfUrl(adapter.gateKeyOf, req.url)
@@ -158,9 +196,10 @@ let runFetch = async (run, adapter, unitKey, req, classify) => {
         key = null
     }
     if (run.haltedSources.has(adapter.source) || (key !== null && run.haltedKeys.has(key))) {
-        return { kind: 'notRequested', httpStatus: null, code: null, attempts: 0, halted: true, haltScope: run.haltedSources.has(adapter.source) ? 'source' : 'key', key, result: null, body: null }
+        return { kind: 'notRequested', httpStatus: null, code: null, attempts: 0, halted: true, haltScope: run.haltedSources.has(adapter.source) ? 'source' : 'key', key, result: null, body: null, request, fetchedAt }
     }
     let r = await requesterOf(run, adapter).fetch(req, classify, run.signal)
+    r = { ...r, request, fetchedAt }
     run.attempts += r.attempts
     if (r.attempts > 0) {
         run.httpStatus = r.httpStatus
@@ -168,7 +207,7 @@ let runFetch = async (run, adapter, unitKey, req, classify) => {
     let uk = unitKey === null ? 'list' : showId(unitKey)
     if (r.kind !== 'ok' && r.kind !== 'empty' && r.kind !== 'stopped') {
         run.kind = r.kind
-        console.log(`can not get ${adapter.source} report[${adapter.report}] unit[${uk}]`, `kind[${r.kind}] status[${r.httpStatus}] code[${showCode(r.code)}] attempts[${r.attempts}]`)
+        console.log(`can not get ${adapter.source} report[${adapter.report}] unit[${uk}]${label === null ? '' : ` req[${label}]`}`, `kind[${r.kind}] status[${r.httpStatus}] code[${showCode(r.code)}] attempts[${r.attempts}] request[${request}]`)
     }
     let halt = r.halted ? r.haltScope : null
     if (r.kind === 'network' || r.kind === 'timeout') {
@@ -184,13 +223,13 @@ let runFetch = async (run, adapter, unitKey, req, classify) => {
     if (halt === 'source' && !run.haltedSources.has(adapter.source)) {
         run.haltedSources.add(adapter.source)
         if (run.trace) {
-            run.trace('halt', { source: adapter.source, report: adapter.report, unit: uk, kind: r.kind, scope: 'source' })
+            run.trace('halt', { source: adapter.source, report: adapter.report, unit: uk, req: label, kind: r.kind, scope: 'source', request })
         }
     }
     else if (halt === 'key' && r.key !== null && !run.haltedKeys.has(r.key)) {
         run.haltedKeys.add(r.key)
         if (run.trace) {
-            run.trace('halt', { source: adapter.source, report: adapter.report, unit: uk, kind: r.kind, scope: 'key' })
+            run.trace('halt', { source: adapter.source, report: adapter.report, unit: uk, req: label, kind: r.kind, scope: 'key', request })
         }
     }
     return r
@@ -198,12 +237,12 @@ let runFetch = async (run, adapter, unitKey, req, classify) => {
 
 
 /**
- * 建立鉤子之環境(內部使用)：from、to(請求範圍；日期或null)、now、today(來源時區之今日)、timeGrace、endpoint、fdSource(來源資料夾；不存檔時為null)、cache(一輪內之Map)、needed(本輪須取之單位鍵；listUnits時為[])、clock、stopped()、fetch(req, classify)。
+ * 建立鉤子之環境(內部使用)：from、to(請求範圍；日期或null)、now、today(來源時區之今日)、timeGrace、endpoint、fdSource(來源資料夾；不存檔時為null)、cache(本報表一輪內之Map；listUnits與各單位之obtain共用)、shared(同一次呼叫內同一來源之各報表共用之Map；如交易日曆等輔助資料，不跨呼叫留存)、needed(本輪須取之單位鍵；listUnits與第一段時為[])、clock、stopped()、fetch(req, classify, opt)(opt.label為紀錄用之請求標籤)、stored(key)、storedKeys(state)、readStored(key)(本輪第一段讀到之已存狀態，見runSave)。
  *
  * @function makeEnv
  * @param {Object} run - newRun之回傳
  * @param {Object} adapter - 鉤子
- * @param {Object} base - { from, to, endpoint, fdSource, cache, needed, forceDays }
+ * @param {Object} base - { from, to, endpoint, fdSource, cache, needed, forceDays, stored(Map), readStored(fn) }
  * @param {String|null} unitKey - 單位鍵
  * @returns {Object} 回傳凍結之環境
  */
@@ -219,11 +258,34 @@ let makeEnv = (run, adapter, base, unitKey) => {
         fdSource: base.fdSource,
         forceDays: base.forceDays,
         cache: base.cache,
+        shared: sharedOf(run, adapter.source),
         needed: base.needed,
         clock: adapter.clock,
         stopped: () => isStopped(run.signal),
-        fetch: (req, classify) => runFetch(run, adapter, unitKey, req, classify),
+        fetch: (req, classify, opt) => runFetch(run, adapter, unitKey, req, classify, opt),
+        stored: (key) => {
+            let v = base.stored.get(key)
+            return v === undefined ? null : v
+        },
+        storedKeys: (state = 'data') => Object.freeze([...base.stored.entries()].filter(([, v]) => v.state === state).map(([k]) => k).sort()),
+        readStored: (key) => base.readStored(key),
     })
+}
+
+
+//STORED_ABSENT, 無檔之已存狀態
+let STORED_ABSENT = Object.freeze({ state: 'absent', fetchedAt: null })
+
+
+//storedOf, 第一段讀到之已存狀態(凍結): state為表頭之state('data'、'unconfirmed'、'notListed'、'closed'; 檔合格者)或'absent'、'bad'、'error'; fetchedAt為合格者之表頭之取得時刻
+let storedOf = (ex) => {
+    if (ex.state === 'ok') {
+        return Object.freeze({ state: ex.head.state, fetchedAt: ex.head.fetchedAt })
+    }
+    if (ex.state === 'absent') {
+        return STORED_ABSENT
+    }
+    return Object.freeze({ state: ex.state === 'error' ? 'error' : 'bad', fetchedAt: null })
 }
 
 
@@ -245,7 +307,7 @@ let listOf = async (run, adapter, base) => {
             ok = false
         }
         if (!ok) {
-            failed.push({ source: adapter.source, report: adapter.report, unit: showId(k), kind: 'invalidUnit', httpStatus: null, attempts: 0 })
+            failed.push({ source: adapter.source, report: adapter.report, unit: showId(k), kind: 'invalidUnit', httpStatus: null, attempts: 0, request: null })
             continue
         }
         keys.add(k)
@@ -259,6 +321,7 @@ let listOf = async (run, adapter, base) => {
             kind: typeof o.kind === 'string' ? showId(o.kind) : 'listError',
             httpStatus: Number.isSafeInteger(o.httpStatus) ? o.httpStatus : null,
             attempts: Number.isSafeInteger(o.attempts) ? o.attempts : 0,
+            request: requestOf(run, o), //來源原樣傳回env.fetch之結果之request者保留
         })
     }
     let pending = Number.isSafeInteger(lu.pending) && lu.pending > 0 ? lu.pending : 0
@@ -308,7 +371,7 @@ let saveAdapterCore = async (run, g, s, res) => {
     let fdSource = path.join(s.root, adapter.source)
     let endpoint = s.endpoints[adapter.source]
     let fail = (unit, kind, extra = {}) => {
-        res.failed.push({ source: adapter.source, report: adapter.report, unit: unit === null ? null : showId(unit), kind, httpStatus: extra.httpStatus === undefined ? null : extra.httpStatus, attempts: extra.attempts === undefined ? 0 : extra.attempts })
+        res.failed.push({ source: adapter.source, report: adapter.report, unit: unit === null ? null : showId(unit), kind, httpStatus: extra.httpStatus === undefined ? null : extra.httpStatus, attempts: extra.attempts === undefined ? 0 : extra.attempts, request: extra.request === undefined ? null : extra.request })
         if (trace) {
             trace('unit', { source: adapter.source, report: adapter.report, unit: unit === null ? null : showId(unit), state: 'failed', kind })
         }
@@ -337,7 +400,24 @@ let saveAdapterCore = async (run, g, s, res) => {
             }
         }
     }
-    let base = { from: s.from, to: s.to, endpoint, fdSource, cache: new Map(), needed: Object.freeze([]), forceDays: Object.freeze([...s.refetchDays]) }
+    let base = { from: s.from, to: s.to, endpoint, fdSource, cache: new Map(), needed: Object.freeze([]), forceDays: Object.freeze([...s.refetchDays]), stored: new Map(), readStored: null }
+    base.readStored = async (key) => {
+        //env.readStored: 現在磁碟上該單位之完整parsed(codes為null; 合格且state為'data'者), 其他為null; 只收本輪列出之單位
+        if (typeof key !== 'string' || !base.stored.has(key)) {
+            return null
+        }
+        let bucket = bucketOfSafe(adapter, key)
+        if (bucket === undefined) {
+            return null
+        }
+        let u = Object.freeze({ key })
+        let ex = await readUnit(unitFiles(fdSource, adapter.dir, bucket, key), { source: adapter.source, report: adapter.report, unit: key, fmt: adapter.fmt, endpoint })
+        if (ex.state !== 'ok' || ex.head.state !== 'data') {
+            return null
+        }
+        let ck = safeCheck(adapter, ex.body, ex.head, u, null)
+        return ck.ok ? ck.parsed : null
+    }
     let lu = null
     try {
         lu = await listOf(run, adapter, base)
@@ -366,8 +446,8 @@ let saveAdapterCore = async (run, g, s, res) => {
         }
     }
 
-    //第一段: 讀既有之檔, 決定略過或須取
-    let needs = []
+    //第一段之一: 讀既有之檔(整報表讀完才判開放, 使isOpen與env.stored所見為全部單位之已存狀態; R9)
+    let scanned = []
     for (let u of lu.units) {
         if (isStopped(run.signal)) {
             break
@@ -391,14 +471,21 @@ let saveAdapterCore = async (run, g, s, res) => {
             }
         }
         if (ex.state === 'error') {
+            base.stored.set(u.key, storedOf(ex)) //R9: 無法讀取者之已存狀態為'error'
             console.log(`can not read ${adapter.source} report[${adapter.report}] unit[${showId(u.key)}]`, `code[${showCode(ex.code)}]`)
             fail(u.key, 'readError') //無法讀取(被占用、無權限)不是壞檔: 不重抓、不覆寫
             continue
         }
+        let marker = false
+        if (ex.state === 'bad' && ex.why === 'endpoint' && ex.body !== null && ex.head.state !== 'data') {
+            //合格之記號而只有端點不同(雜湊與大小皆合): 可由新記號取代(無資料可失), 不作為資料之基準
+            let mh = { ...ex.head, source: adapter.source, report: adapter.report, unit: u.key, fmt: adapter.fmt }
+            marker = safeCheck(adapter, ex.body, mh, u, new Set()).ok
+        }
         let guard = false
         let gh = null
-        if (ex.state === 'bad' && ex.body !== null) {
-            //表頭不符(雜湊、大小、端點)而本體仍可解析者, 作為依鍵提交之基準(重抓, 但不致因壞檔而丟失舊鍵)
+        if (ex.state === 'bad' && ex.body !== null && !marker) {
+            //表頭不符(雜湊、大小、端點)或只有本體而本體仍可解析者, 作為依鍵提交之基準(重抓, 但不致因壞檔而丟失舊鍵)
             gh = { ...(ex.head || {}), source: adapter.source, report: adapter.report, unit: u.key, fmt: adapter.fmt, state: 'data' }
             let ck = safeCheck(adapter, ex.body, gh, u, new Set())
             if (ck.ok) {
@@ -406,13 +493,18 @@ let saveAdapterCore = async (run, g, s, res) => {
                 guard = true
             }
         }
-        let open = false
-        try {
-            open = adapter.isOpen(u, makeEnv(run, adapter, base, u.key)) === true
+        base.stored.set(u.key, storedOf(ex))
+        scanned.push({ u, files, ex, exParsed, guard, gh, marker })
+    }
+
+    //第一段之二: 決定略過或須取
+    let needs = []
+    for (let sn of scanned) {
+        if (isStopped(run.signal)) {
+            break
         }
-        catch (err) {
-            open = true //判斷失敗者重取(不靜默略過)
-        }
+        let { u, files, ex, exParsed, guard, gh, marker } = sn
+        let open = isOpenSafe(adapter, u, makeEnv(run, adapter, base, u.key), base.stored.get(u.key))
         let forced = force.has(u.key) || open
         if (ex.state === 'ok' && !forced) {
             let st = ex.head.state
@@ -453,7 +545,14 @@ let saveAdapterCore = async (run, g, s, res) => {
             let ck = safeCheck(adapter, ex.body, guard ? gh : ex.head, u, null)
             full = ck.ok ? ck.parsed : null
         }
-        needs.push({ u, files, ex, exParsed: full, guard: guard && full !== null, hasOld: full !== null })
+        if (ex.state === 'ok' && ex.head.state === 'data' && full === null) {
+            //空Set驗過而完整解析(codes為null)不過: 不合格之已存檔, 不作為基準亦不得被記號覆寫(R8)
+            ex = { ...ex, state: 'bad', why: 'content' }
+            base.stored.set(u.key, storedOf(ex))
+        }
+        //protect: 已存之檔不合格且無從作為基準(非可解析之資料、非只有端點不同之合格記號)者, 本輪若無資料可寫即保留原檔、記unrepaired(R8)
+        let protect = ex.state === 'bad' && full === null && !marker
+        needs.push({ u, files, ex, exParsed: full, guard: guard && full !== null, hasOld: full !== null, open, protect })
     }
     base.needed = Object.freeze(needs.map((n) => n.u.key))
 
@@ -462,9 +561,32 @@ let saveAdapterCore = async (run, g, s, res) => {
         if (isStopped(run.signal)) {
             break
         }
-        let { u, files, ex, exParsed, guard, hasOld } = nd
+        let { u, files, ex, exParsed, guard, hasOld, open, protect } = nd
         let hasData = hasOld
-        let headOf = (body, state) => makeHead(body, { source: adapter.source, report: adapter.report, unit: u.key, state, fmt: adapter.fmt, endpoint, fetchedAt: new Date(tReq).toISOString() })
+        let refresh = (body, state) => {
+            //開放中而重取、本體位元組相同: 以新之取得時刻再問isOpen, 轉為false者只更新表頭(記下已於單位結束後取得; 否則每輪重取不止)
+            if (!open) {
+                return 'unchanged'
+            }
+            let st = Object.freeze({ state, fetchedAt: new Date(tAt).toISOString() })
+            let b2 = { ...base, stored: new Map(base.stored).set(u.key, st) } //重判時env.stored(該單位)與第三參數一致
+            if (isOpenSafe(adapter, u, makeEnv(run, adapter, b2, u.key), st)) {
+                return 'unchanged'
+            }
+            let w = writeHead(files, headOf(body, state))
+            if (w.error) {
+                console.log(`can not save ${adapter.source} report[${adapter.report}] unit[${showId(u.key)}]`, `code[${showCode(w.error)}]`)
+                fail(u.key, 'saveError')
+                return 'failed'
+            }
+            return 'refreshed'
+        }
+        let unrepaired = () => {
+            //已存之檔不合格(壞檔、只有本體)而本輪無從重建: 不寫記號、不動原檔, 記為可辨識之失敗
+            console.log(`can not repair ${adapter.source} report[${adapter.report}] unit[${showId(u.key)}]`, `why[${showCode(ex.why)}]`)
+            fail(u.key, 'unrepaired')
+        }
+        let headOf = (body, state, fetchedAt = new Date(tAt).toISOString()) => makeHead(body, { source: adapter.source, report: adapter.report, unit: u.key, state, fmt: adapter.fmt, endpoint, fetchedAt })
         let write = (body, head) => {
             let w = writeUnit(files, body, head)
             if (w.error) {
@@ -485,7 +607,7 @@ let saveAdapterCore = async (run, g, s, res) => {
         let rec = (arr, n) => {
             arr.push({ source: adapter.source, report: adapter.report, unit: u.key, n })
         }
-        let tReq = run.timers.now()
+        let tAt = run.timers.now()
         let o = null
         try {
             o = await adapter.obtain(u, makeEnv(run, adapter, base, u.key))
@@ -497,6 +619,9 @@ let saveAdapterCore = async (run, g, s, res) => {
         if (!isPlainObj(o)) {
             fail(u.key, 'obtainError')
             continue
+        }
+        if (Number.isSafeInteger(o.fetchedAt) && o.fetchedAt >= 0 && o.fetchedAt < tAt) {
+            tAt = o.fetchedAt //R4: 快取之回應(一請求供多單位)以其請求之時刻為取得時刻, 跨單位結束而後處理之單位不致誤記為結束後取得
         }
 
         if (o.kind === 'ok') {
@@ -539,9 +664,13 @@ let saveAdapterCore = async (run, g, s, res) => {
                     continue
                 }
                 if (!guard && o.body.equals(ex.body)) {
+                    let rf = refresh(o.body, 'data')
+                    if (rf === 'failed') {
+                        continue
+                    }
                     res.nUnchanged++
                     noteMissing(u, ck.parsed)
-                    emit(u, 'unchanged')
+                    emit(u, rf)
                     continue
                 }
                 if (!write(o.body, head)) {
@@ -584,13 +713,19 @@ let saveAdapterCore = async (run, g, s, res) => {
             if (notIn.length > 0) {
                 rec(res.notInResponse, notIn.length)
             }
+            //舊鍵不在新回應(notInResponse)者取得時刻不前進: 開放中之單位仍開放, 每輪重取並回報, 至使用者處置
+            let keepAt = notIn.length > 0 && open && ex.state === 'ok' && typeof ex.head.fetchedAt === 'string'
             if (!guard && m.body.equals(ex.body)) {
+                let rf = notIn.length > 0 ? 'unchanged' : refresh(m.body, 'data')
+                if (rf === 'failed') {
+                    continue
+                }
                 res.nUnchanged++
                 noteMissing(u, ck2.parsed)
-                emit(u, notIn.length > 0 ? 'notInResponse' : 'unchanged')
+                emit(u, notIn.length > 0 ? 'notInResponse' : rf)
                 continue
             }
-            if (!write(m.body, mHead)) {
+            if (!write(m.body, keepAt ? headOf(m.body, 'data', ex.head.fetchedAt) : mHead)) {
                 continue
             }
             let added = diff(newKeys, oldKeys)
@@ -617,11 +752,19 @@ let saveAdapterCore = async (run, g, s, res) => {
                 continue
             }
             if (cls === 'transient') {
+                if (protect) {
+                    unrepaired()
+                    continue
+                }
                 res.nPending++
                 emit(u, 'pending')
                 continue
             }
             if (cls === 'outOfWindow') {
+                if (protect) {
+                    unrepaired()
+                    continue
+                }
                 res.unavailable.push({ source: adapter.source, report: adapter.report, unit: u.key })
                 emit(u, 'unavailable')
                 continue
@@ -641,6 +784,10 @@ let saveAdapterCore = async (run, g, s, res) => {
                 noteMissing(u, exParsed)
                 continue
             }
+            if (protect) {
+                unrepaired() //R8: 不以記號覆寫不合格之已存檔
+                continue
+            }
             let mb = Buffer.isBuffer(o.body) ? o.body : Buffer.alloc(0)
             let head = headOf(mb, cls)
             let ck = safeCheck(adapter, mb, head, u, new Set())
@@ -649,8 +796,12 @@ let saveAdapterCore = async (run, g, s, res) => {
                 continue
             }
             if (ex.state === 'ok' && ex.head.state === cls && mb.equals(ex.body)) {
+                let rf = refresh(mb, cls)
+                if (rf === 'failed') {
+                    continue
+                }
                 res.nUnchanged++
-                emit(u, 'unchanged')
+                emit(u, rf)
             }
             else {
                 if (!write(mb, head)) {
@@ -671,12 +822,12 @@ let saveAdapterCore = async (run, g, s, res) => {
         if (o.kind === 'invalid') {
             console.log(`can not get ${adapter.source} report[${adapter.report}] unit[${showId(u.key)}]`, `kind[invalid] code[${showCode(o.code)}]`)
             run.kind = 'invalid'
-            fail(u.key, 'invalid')
+            fail(u.key, 'invalid', { request: requestOf(run, o) }) //判定所依之請求(來源帶env.fetch之request; 多個請求共同判定者不帶)
             continue
         }
 
         if (REQ_KINDS.has(o.kind) && o.kind !== 'ok' && o.kind !== 'empty' && Number.isSafeInteger(o.attempts)) {
-            fail(u.key, o.kind, { httpStatus: Number.isSafeInteger(o.httpStatus) ? o.httpStatus : null, attempts: o.attempts })
+            fail(u.key, o.kind, { httpStatus: Number.isSafeInteger(o.httpStatus) ? o.httpStatus : null, attempts: o.attempts, request: requestOf(run, o) })
             continue
         }
 
@@ -707,12 +858,13 @@ let isRunSettings = (rs) => {
     return isPlainObj(rs) &&
         i31(rs.retryTimes) && i31(rs.timeRetry) && i31(rs.timeRetryMax) && i31(rs.timeRequestGap) &&
         Number.isSafeInteger(rs.timeRequest) && rs.timeRequest >= 1 && rs.timeRequest <= 300000 &&
-        Number.isSafeInteger(rs.netFailTimes) && Number.isSafeInteger(rs.timeGrace) && typeof rs.useShowLog === 'boolean'
+        Number.isSafeInteger(rs.netFailTimes) && Number.isSafeInteger(rs.timeGrace) && rs.timeGrace >= 0 && typeof rs.useShowLog === 'boolean' //timeGrace與readRun一致為非負(R5)
 }
 
 
 /**
- * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
+ * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(壞檔、只有本體、完整解析不過者)且非可作基準之資料、亦非只有端點不同之合格記號，而本輪無資料可寫(空回應)者：不寫記號、不動原檔，記入failed(kind為'unrepaired')。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
+ * 本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)。
  * 設定不合即reject固定訊息(不帶值)。
  *
  * @async
@@ -720,7 +872,7 @@ let isRunSettings = (rs) => {
  * @param {Array} groups - [{ adapter(defineAdapter之回傳), datasets(該鉤子之datasets之子集，非空) }]
  * @param {Object} settings - { root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), endpoints({ 來源代號: 網址 }), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }
  * @param {Object} [signal=null] - { stopped(), onStop(cb), onTrace }(createSync之各輪所給；signal帶onTrace者取代settings.run.onTrace，故經createSync時觀察回調須給createSync)
- * @returns {Promise} resolve回傳結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }：status為'failed'(有失敗之單位)、'anomaly'(無失敗而有shrunk或notInResponse)、'saved'(有寫檔)或'upToDate'；stopped為本輪是否被停止(其後之單位未處理)；fd(含資料名稱之路徑)與haltedKeys(節制鍵，預設為主機)為結構欄位，使用端勿整份印入紀錄；added與changed為 [{ source, report, unit, n }](n為鍵數；replace之changed之n為null，表示鍵未減而本體改變)；failed為 [{ source, report, unit, kind, httpStatus, attempts }]；missing為 [{ dataset, unit }]；shrunk為 [{ source, report, unit, nOld, nNew, nLost }]；notInResponse為 [{ source, report, unit, n }]；unavailable為 [{ source, report, unit }]
+ * @returns {Promise} resolve回傳結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }：status為'failed'(有失敗之單位)、'anomaly'(無失敗而有shrunk或notInResponse)、'saved'(有寫檔)或'upToDate'；stopped為本輪是否被停止(其後之單位未處理)；fd(含資料名稱之路徑)與haltedKeys(節制鍵，預設為主機)為結構欄位，使用端勿整份印入紀錄；added與changed為 [{ source, report, unit, n }](n為鍵數；replace之changed之n為null，表示鍵未減而本體改變)；failed為 [{ source, report, unit, kind, httpStatus, attempts, request }](request為該失敗所屬之env.fetch之序號〔本次呼叫內自1起〕，一請求供多單位而失敗者各筆帶同一序號；非請求之失敗為null)；missing為 [{ dataset, unit }]；shrunk為 [{ source, report, unit, nOld, nNew, nLost }]；notInResponse為 [{ source, report, unit, n }]；unavailable為 [{ source, report, unit }]
  * @example
  *
  * import { runSave } from 'w-dwdata-source/src/WDwdataSource.mjs'
@@ -826,7 +978,7 @@ let runSave = async (groups, settings, signal = null) => {
 
 
 /**
- * 下載範圍內各單位之資料(不存檔)：依listUnits列單位(fdSource為null)，逐單位經obtain取得(env.needed為全部單位，可一請求取多單位)，以checkStored驗後取rowsOf(parsed, dataset, { from, to })；空回應之單位不產生列；任一單位失敗(含列舉失敗、停抓)即停止並回傳ok為false。設定不合即reject固定訊息。
+ * 下載範圍內各單位之資料(不存檔)：依listUnits列單位(fdSource為null)，逐單位經obtain取得(env.needed為全部單位，可一請求取多單位)，以checkStored驗後取rowsOf(parsed, dataset, { from, to })；空回應之單位不產生列；任一單位失敗(含列舉失敗、停抓)即停止並回傳ok為false(kind為該失敗之分類；obtain回 { kind: 'invalid' } 者為'invalid'，與runSave一致)。設定不合即reject固定訊息。
  *
  * @async
  * @function runDownload
@@ -844,7 +996,7 @@ let runDownload = async (adapter, ctx, signal = null) => {
     }
     let timers = takeTimers(ctx.timers, 'ctx.timers')
     let run = newRun(ctx.run, timers, signal)
-    let base = { from: ctx.from, to: ctx.to, endpoint: ctx.endpoint, fdSource: null, cache: new Map(), needed: Object.freeze([]), forceDays: Object.freeze([]) }
+    let base = { from: ctx.from, to: ctx.to, endpoint: ctx.endpoint, fdSource: null, cache: new Map(), needed: Object.freeze([]), forceDays: Object.freeze([]), stored: new Map(), readStored: async () => null } //下載不讀已存之檔: stored恆null
     let lu = null
     try {
         lu = await listOf(run, adapter, base)
@@ -872,7 +1024,15 @@ let runDownload = async (adapter, ctx, signal = null) => {
             continue
         }
         if (!isPlainObj(o) || o.kind !== 'ok' || !Buffer.isBuffer(o.body)) {
-            return { ok: false, rows: null, kind: isPlainObj(o) && typeof o.kind === 'string' && REQ_KINDS.has(o.kind) ? o.kind : 'obtainError' }
+            //分類與runSave一致: invalid(來源之逐列檢核不合)照回; 回ok而本體非Buffer者為invalidBody; 其他不合者為obtainError
+            let k = 'obtainError'
+            if (isPlainObj(o) && o.kind === 'ok') {
+                k = 'invalidBody'
+            }
+            else if (isPlainObj(o) && typeof o.kind === 'string' && (REQ_KINDS.has(o.kind) || o.kind === 'invalid')) {
+                k = o.kind
+            }
+            return { ok: false, rows: null, kind: k }
         }
         let head = makeHead(o.body, { source: adapter.source, report: adapter.report, unit: u.key, state: 'data', fmt: adapter.fmt, endpoint: ctx.endpoint, fetchedAt: new Date(timers.now()).toISOString() })
         let ck = safeCheck(adapter, o.body, head, u, null)
@@ -895,7 +1055,7 @@ let runDownload = async (adapter, ctx, signal = null) => {
 
 
 /**
- * 讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/<dir...>(及其分桶夾)內之表頭檔，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。
+ * 讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/<dir...>(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。
  *
  * @async
  * @function runRead
@@ -942,7 +1102,16 @@ let runRead = async (adapter, ctx) => {
         throw errFolder(err)
     }
     let inRange = (k) => (keyFrom === null || k >= keyFrom) && (keyTo === null || k <= keyTo)
-    let keyOfName = (f) => (f.endsWith('.head.json') ? f.slice(0, -'.head.json'.length) : null)
+    let keyOfName = (f) => {
+        //表頭檔與本體檔皆列(只有本體之單位不靜默略過, 讀之即為壞檔而reject; 與存檔之判定一致)
+        if (f.endsWith('.head.json')) {
+            return f.slice(0, -'.head.json'.length)
+        }
+        if (f.endsWith('.body.gz')) {
+            return f.slice(0, -'.body.gz'.length)
+        }
+        return null
+    }
     let isKey = (k) => {
         try {
             return k !== null && adapter.isUnitKey(k) === true
@@ -952,25 +1121,35 @@ let runRead = async (adapter, ctx) => {
         }
     }
     let found = []
+    let seen = new Set() //同一單位之兩檔只列一次
+    let add = (k, bucket) => {
+        if (!seen.has(k)) {
+            seen.add(k)
+            found.push({ key: k, bucket })
+        }
+    }
     for (let e of entries) {
         if (e.isFile()) {
             let k = keyOfName(e.name)
             if (isKey(k) && bucketOfSafe(adapter, k) === null && inRange(k)) {
-                found.push({ key: k, bucket: null })
+                add(k, null)
             }
         }
         else if (e.isDirectory()) {
             let names = null
             try {
-                names = await fs.promises.readdir(path.join(dir, e.name))
+                names = await fs.promises.readdir(path.join(dir, e.name), { withFileTypes: true })
             }
             catch (err) {
                 throw errFolder(err)
             }
             for (let f of names) {
-                let k = keyOfName(f)
+                if (!f.isFile()) {
+                    continue //與單位檔同名之資料夾略過(與根層一致)
+                }
+                let k = keyOfName(f.name)
                 if (isKey(k) && bucketOfSafe(adapter, k) === e.name && inRange(k)) {
-                    found.push({ key: k, bucket: e.name })
+                    add(k, e.name)
                 }
             }
         }

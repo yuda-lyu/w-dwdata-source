@@ -173,7 +173,7 @@ describe('api-units', function() {
             let r = await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }, { opt: { retryTimes: 0 } }))
             assert.strictEqual(r.status, 'failed')
             assert.strictEqual(r.nSaved, 3)
-            assert.deepStrictEqual(r.failed, [{ source: 'toyd', report: 'daily', unit: '2025-12-31', kind: 'httpError', httpStatus: 500, attempts: 1 }])
+            assert.deepStrictEqual(r.failed, [{ source: 'toyd', report: 'daily', unit: '2025-12-31', kind: 'httpError', httpStatus: 500, attempts: 1, request: 2 }])
             assert.strictEqual(r.kind, 'httpError')
             delete st1.over['2025-12-31']
             let r2 = await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
@@ -294,8 +294,8 @@ describe('api-units', function() {
         it('X19、V20: 紀錄與事件不含資料名稱、儲存路徑與網址; 寫檔失敗記saveError(只印錯誤碼)', async function() {
             let root = rootOf('secretName')
             let a = daily()
-            let f = filesOf(root, 'toyd', ['daily'], '2025', '2025-12-30')
-            fs.mkdirSync(f.body, { recursive: true }) //本體之路徑為資料夾, 寫入必敗
+            fs.mkdirSync(path.join(root, 'toyd', 'daily'), { recursive: true })
+            fs.writeFileSync(path.join(root, 'toyd', 'daily', '2025'), 'file in the way') //分桶之路徑為檔案: 讀為不存在, 寫入必敗
             let ev = []
             st1.over['2025-12-31'] = { status: 404 }
             st1.over['2026-01-05'] = { status: 429, headers: { 'Retry-After': '3600' } } //停抓事件亦不含主機
@@ -444,7 +444,7 @@ describe('api-units', function() {
                 throw new Error('SecretHookText')
             }
             let r4 = await runSave([{ adapter: mkCustom({ listUnits: boom }), datasets: ['rows'] }], s())
-            assert.deepStrictEqual(r4.failed, [{ source: 'toyd', report: 'daily', unit: null, kind: 'listError', httpStatus: null, attempts: 0 }])
+            assert.deepStrictEqual(r4.failed, [{ source: 'toyd', report: 'daily', unit: null, kind: 'listError', httpStatus: null, attempts: 0, request: null }])
             let r5 = await runSave([{ adapter: mkCustom({ obtain: boom }), datasets: ['rows'] }], settingsOf(rootOf('c-kinds2'), { toyd: s1.base }))
             assert.ok(r5.failed.length === 4 && r5.failed.every((x) => x.kind === 'obtainError'))
             assert.ok(!logs.join('\n').includes('SecretHookText'))
@@ -487,11 +487,20 @@ describe('api-units', function() {
             let n = 0
             let signal = { stopped: () => ++n > 1, onStop: () => () => {}, onTrace: (e) => ev.push(e) } //進入該報表後即停
             s1.reqs.length = 0
-            let r = await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }), signal)
+            let nCk = 0
+            let b = defineAdapter({
+                ...Object.fromEntries(HOOKS.filter((k) => a[k] !== null && a[k] !== undefined).map((k) => [k, a[k]])),
+                checkStored: (...x) => {
+                    nCk++
+                    return a.checkStored(...x)
+                }
+            })
+            let r = await runSave([{ adapter: b, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }), signal)
             assert.strictEqual(r.stopped, true)
             assert.strictEqual(r.nSkipped, 0)
             assert.strictEqual(ev.length, 0)
             assert.strictEqual(s1.reqs.length, 0)
+            assert.strictEqual(nCk, 0, '不再讀檔(各已存之檔皆未經checkStored)')
         })
 
         it('runRead只讀分桶與bucketOf相符之檔; 單位之結果與listUnits之列序無關(原則2)', async function() {
@@ -602,9 +611,15 @@ describe('api-units', function() {
             assert.deepStrictEqual(r2.added.map((x) => x.unit), ['2025-12'])
             let f = filesOf(root, 'toym', ['monthly'], null, '2025-11')
             fs.rmSync(f.head)
+            fs.rmSync(f.body)
             let r3 = await runSave([{ adapter: a, datasets: ['value'] }], stM(root, clock))
             assert.deepStrictEqual(r3.added.map((x) => [x.unit, x.n]), [['2025-11', 28]])
             assert.strictEqual(s1.reqs.length, 3)
+            fs.rmSync(f.head) //只刪表頭(只有本體): 本體為基準, 重寫表頭而鍵未增(非added)
+            let r4 = await runSave([{ adapter: a, datasets: ['value'] }], stM(root, clock))
+            assert.strictEqual(r4.nSaved, 1)
+            assert.deepStrictEqual(r4.added, [])
+            assert.ok(fs.existsSync(f.head))
         })
 
         it('H1: 不完整之回應(只含最新數日)不當成功——各月皆invalid、不寫; 完整後補齊', async function() {
@@ -662,8 +677,10 @@ describe('api-units', function() {
             assert.ok(s1.reqs.length > 1, '分頁')
             assert.ok(s1.reqs.every((q) => q.query.startsWith('?from=2019-01-01&to=2024-12-31&page=')), '缺年相鄰者一個查詢範圍')
             assert.strictEqual(JSON.parse(fs.readFileSync(filesOf(root, 'toyy', ['yearly', 'mkt'], null, '2019').head, 'utf8')).state, 'notListed')
-            fs.rmSync(filesOf(root, 'toyy', ['yearly', 'mkt'], null, '2022').head)
-            fs.rmSync(filesOf(root, 'toyy', ['yearly', 'mkt'], null, '2024').head)
+            for (let y of ['2022', '2024']) {
+                fs.rmSync(filesOf(root, 'toyy', ['yearly', 'mkt'], null, y).head)
+                fs.rmSync(filesOf(root, 'toyy', ['yearly', 'mkt'], null, y).body)
+            }
             s1.reqs.length = 0
             let r2 = await runSave([{ adapter: a, datasets: ['pos'] }], settingsOf(root, { toyy: s1.base }))
             assert.deepStrictEqual(r2.added.map((x) => x.unit), ['2022', '2024'])
