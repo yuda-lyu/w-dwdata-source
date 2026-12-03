@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
     
 </nav>
 
@@ -155,6 +155,7 @@ let isIntIn = (v, min, max) => {
 
 /**
  * 讀取執行參數(無效改用預設，不拋；opt.debug為true時警告)。defaults為來源所給之預設(工廠類之設定，不合即同步拋)：timeRequestGap、timeRequest、timeGrace、userAgent(null為不送)必給；timeSyncInterval給了(同步之入口)才讀opt.timeSyncInterval。retryTimes(3)、timeRetry(1000)、timeRetryMax(60000)、netFailTimes(3)、useShowLog(false)之預設為底層所定。onTrace取快照之原值，非函數視為未給。
+ * 範圍：timeRequest為1~300000毫秒；retryTimes、timeRetry、timeRetryMax、timeRequestGap、timeSyncInterval至多2147483647(毫秒或次)；timeGrace為非負安全整數之毫秒(0~9007199254740991，約28.5萬年；不是計時器之延遲，只與時刻相加比較，故不受計時器之上限)，超出範圍者改用預設。
  *
  * @function readRun
  * @param {Function} rd - readerOf之回傳
@@ -187,7 +188,7 @@ let readRun = (rd, defaults) => {
     let timeRequest = rd.int('timeRequest', dReq, { use: 'timer', min: 1, max: 300000 }, 'a positive integer of at most 300000')
     let timeRequestGap = rd.int('timeRequestGap', dGap, { use: 'timer', max: M }, 'a non-negative integer of at most 2147483647')
     let netFailTimes = rd.int('netFailTimes', 3, { use: 'count' }, 'a non-negative integer')
-    let timeGrace = rd.int('timeGrace', dGrace, { use: 'timer' }, 'a non-negative integer')
+    let timeGrace = rd.int('timeGrace', dGrace, { use: 'safe', min: 0 }, 'a non-negative integer') //不是計時器之延遲(只與時刻相加比較): 依dspec §3.2 N2之範圍子型與K6以非負安全整數讀取, 不受計時器上限(約24.8日)所限
     let timeSyncInterval = hasSync ? rd.int('timeSyncInterval', dSync, { use: 'timer', min: 1 }, 'a positive integer') : null
     let f = rd.read('onTrace')
     let onTrace = typeof f === 'function' ? f : null
@@ -481,7 +482,7 @@ export {
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 00:55:19 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 11:10:13 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
