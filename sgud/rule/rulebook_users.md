@@ -41,6 +41,13 @@
 | ⑮ | 已存資料之單位而空回應為 `transient` 者:replace 記 `shrunk`(nNew 0)、merge 記 `notInResponse`(舊鍵數),status 為 `anomaly`,不再只計 `nPending`(closed、notListed、unconfirmed 原已如此);`unit` 事件之縮減帶 `kind`(空回應之類別);已存資料之鍵數為 0 者 transient 照舊計 `nPending`;已存本體之 `keysOf` 不合者記 `invalidKeys`(原靜默當成 0 鍵);`outOfWindow` 不變(照舊 `unavailable`) | 行為(該情形之 status 由 upToDate/saved 變 anomaly,nPending 少 1) | 期交所當月已存而回空(transient)者改報 `shrunk`;測試無涉及之案,無須改 | 已以 `classifyEmpty` 依 `er.stored` 改回 `unconfirmed` 之權宜可留(底層亦已回報);權宜另使「只有端點不同之記號」於當月重寫記號,移除前須確認此差異,非必要 | 當年整年自來源消失由「只計 nPending、upToDate」改為 `notInResponse`(第831項需裁示1之B);其 README 之已知限制可刪;以其真實鉤子實測:舊 `upToDate`/nPending 1 → 新 `anomaly`/`notInResponse [['2026', 22]]` |
 | ⑯ | `runRead` 對符號連結與目錄連結以 `stat` 跟隨(目標為檔即單位檔、資料夾即分桶夾;目標不存在略過;無法判定者:單位檔交讀取判定〔讀不到以 `can not read data file` reject〕,根層他項於給了 `bucketOf` 之報表以 `can not read data folder` reject、未給者略過) | 行為(原本被略過之連結單位改為讀入;給了 `bucketOf` 之報表,其根層無法判定之連結由靜默略過改為 reject) | 年分桶夾為 junction 者 readData 由 0 列(存檔卻視為已存)改為照常讀取(以其真實鉤子實測 45 列,同原位);其回饋列可結案 | 同左(分桶為年) | 無分桶:報表夾內之連結單位檔照常讀取 |
 
+## 第846項對使用端之影響(日期處理改用 wsemi)
+
+- 公開面與簽章不變(27 個匯出);`wsemi` 之相依下限升為 `^1.9.97`(新函數與 `getTimeBetween` 之起訖相同語意).
+- `parseRetryAfter`:年份 0000~0099 之 HTTP 日期由「無效」改為「過去之日期」(0);年份超出 0000~9999 者為無效.實務之回應不含此類年份.
+- `test/tools/toyAdapters.mjs`(隨包之玩具來源):無效日或月之輸入回 `[]`(舊版回垃圾值);各使用端未取用此檔.
+- 使用端不需改動.
+
 ## 自骨架遷移(第一個採用者之 `src/core/`)
 
 - 節制之選項名 `timeInterval` → `timeRequestGap`;各執行參數之預設改由來源以 `readRun(rd, defaults)` 給.

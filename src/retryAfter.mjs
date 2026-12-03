@@ -1,4 +1,5 @@
-//retryAfter, Retry-After標頭之解析(零內部相依; 日後家族外之自有套件需要時可依〈wsemi收錄原則〉整檔移入wsemi)
+//retryAfter, Retry-After標頭之解析(只依wsemi之istime; 日後家族外之自有套件需要時可依〈wsemi收錄原則〉整檔移入wsemi)
+import istime from 'wsemi/src/istime.mjs'
 
 
 let DAY3 = '(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)'
@@ -21,18 +22,20 @@ let isOws = (c) => {
 }
 
 
-//toMs, 年月日時分秒(UTC)轉為毫秒; 日期不存在(如2月30日)或時分秒超出範圍為null(秒可為60, 閏秒)
+//pad, 數字左補0至指定位數
+let pad = (n, w) => String(n).padStart(w, '0')
+
+
+//toMs, 年月日時分秒(UTC)轉為毫秒; 日期不存在(如2月30日)、時分超出範圍或年份超出0000~9999為null(秒可為60, 閏秒). 日期與時分以wsemi之istime驗(istime不收秒60, 故以秒00驗, 秒另驗上限); 'Z'結尾之ISO寫法交Date.parse, 年份0~99不對映為19xx
 let toMs = (y, mon, d, hh, mm, ss) => {
-    let m = MONTHS.indexOf(mon)
-    if (m < 0 || d < 1 || d > 31 || hh > 23 || mm > 59 || ss > 60) {
+    if (ss > 60) {
         return null
     }
-    let t = Date.UTC(y, m, d, hh, mm, 0)
-    let c = new Date(t)
-    if (c.getUTCFullYear() !== y || c.getUTCMonth() !== m || c.getUTCDate() !== d) {
+    let t = `${pad(y, 4)}-${pad(MONTHS.indexOf(mon) + 1, 2)}-${pad(d, 2)}T${pad(hh, 2)}:${pad(mm, 2)}:00`
+    if (!istime(t)) {
         return null
     }
-    return t + ss * 1000
+    return Date.parse(`${t}Z`) + ss * 1000
 }
 
 
@@ -78,7 +81,7 @@ let matchAt = (v, p, now) => {
 
 
 /**
- * Retry-After標頭之值轉為毫秒：各項為非負整數秒，或HTTP日期之三種格式(IMF-fixdate、rfc850-date、asctime-date；RFC 9110 §5.6.7，名稱區分大小寫；不存在之日期為無效)。多個Retry-After被接合為以逗號分隔之一串者依文法逐項解析(日期內之逗號不切開)，略去不合之項、取有效者之最長；全無有效之項(含非字串之輸入)時回傳null。過去之日期為0。
+ * Retry-After標頭之值轉為毫秒：各項為非負整數秒，或HTTP日期之三種格式(IMF-fixdate、rfc850-date、asctime-date；RFC 9110 §5.6.7，名稱區分大小寫；不存在之日期、年份超出0000~9999者為無效)。多個Retry-After被接合為以逗號分隔之一串者依文法逐項解析(日期內之逗號不切開)，略去不合之項、取有效者之最長；全無有效之項(含非字串之輸入)時回傳null。過去之日期為0。
  *
  * @function parseRetryAfter
  * @param {*} v - 標頭之值(字串；其他回傳null)

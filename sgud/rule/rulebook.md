@@ -15,6 +15,7 @@
 - **G-2 只依 wsemi**(Level 4);工具函數先查 wsemi 有無等價者(本輪查核見 `state.md`〈L0e〉).
 - **G-3 測試輔助隨包發布**:`test/tools/`(假時鐘、本機假伺服器、`netGuard`、`resetGates`、鉤子之契約檢查、玩具來源)供使用端之測試深層取用;不由入口匯出.
 - **G-4 測試之計時一律以事件與假時鐘**(dspec〈計時器相關函數之觀察回調與測試〉P1、P5):`test/tools/fakeTimers.mjs` 之 `traceAdvance` 依 `wait`、`retry` 事件推進;防懸置上限用真實計時器.不得以固定等待後斷言.
+- **G-5 日期處理用 wsemi 之日期函數,不自寫曆法運算**(使用者2026-12-03裁示,第846項;dayjs 由 wsemi 統一提供,本套件不宣告亦不直接 `import`).站點與判定——**已用 wsemi**:`src/retryAfter.mjs` 之 `toMs`(`istime` 驗日期與時分,秒 60 另驗)、`src/opts.mjs` 與 `src/units.mjs` 之日期檢測(`isday`)、`src/adapter.mjs` 之 `midnightOf`(`isday` 驗日)、`test/tools/toyAdapters.mjs` 之日與月列舉(`getTimeBetween`)與下月(`addMonth`);**刻意保留(wsemi 無對應)**:`fixedOffsetClock` 之固定時差換算(毫秒↔日期字串;wsemi 之 `genClockTZ` 只供以 IANA 時區取「現在」)、`year850` 之取 `now` 之 UTC 年(RFC 9110 之兩位數年世紀規則,屬協定邏輯)、HTTP-date 之格式解析(正規式);**非曆法運算**:取得時刻之 `toISOString`、取現在(`timers`).盤點:`git grep -nE "Date\.UTC|setUTC|getUTC|Date\.parse|86400000|from 'dayjs" -- src test/tools`.測試:`unit-retryAfter`〈第846項〉二案、`unit-adapter`〈fixedOffsetClock之邊界〉〈玩具來源之日期輔助〉〈月單位玩具來源之開放中判定〉;變異 D01~D11.
 
 ## 破壞性變更紀錄
 

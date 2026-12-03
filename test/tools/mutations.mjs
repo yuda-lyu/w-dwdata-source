@@ -140,6 +140,20 @@ let MUTATIONS = [
     { id: 'N75', file: 'src/units.mjs', anchor: 'if (hasData) {\n                //已存資料之單位而本輪回空', repl: 'if (hasData && !(guard && cls === \'transient\')) {\n                //已存資料之單位而本輪回空', desc: '可作基準之壞檔而transient者只計pending(外審G1)' },
     { id: 'N76', file: 'src/units.mjs', anchor: 'noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', repl: 'if (ex.state === \'ok\') {\n                    writeHead(files, ex.head)\n                }\n                noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', desc: '回空之縮減仍以相同位元組重寫表頭(外審G5)' },
     { id: 'N77', file: 'src/units.mjs', anchor: 'if (hasData) {\n                //已存資料之單位而本輪回空', repl: 'if (hasData && cls !== \'closed\') {\n                //已存資料之單位而本輪回空', desc: 'closed之記號覆寫已存資料(外審G6)' },
+    { id: 'D01', file: 'src/retryAfter.mjs', anchor: 'if (ss > 60) {', repl: 'if (ss > 59) {', desc: '第846項: 閏秒(秒60)被拒' },
+    { id: 'D02', file: 'src/retryAfter.mjs', anchor: 'if (ss > 60) {', repl: 'if (false) {', desc: '第846項: 秒61以上照算' },
+    { id: 'D03', file: 'src/retryAfter.mjs', anchor: 'if (!istime(t)) {', repl: 'if (false) {', desc: '第846項: 不以istime驗日期時分(不存在之日期進位照算)' },
+    /* eslint-disable no-template-curly-in-string */ //錨點與取代文須含字面之樣板字串
+    { id: 'D04', file: 'src/retryAfter.mjs', anchor: 'return Date.parse(`${t}Z`) + ss * 1000', repl: 'return Date.parse(`${t}Z`)', desc: '第846項: 秒未加' },
+    { id: 'D05', file: 'src/retryAfter.mjs', anchor: 'return Date.parse(`${t}Z`) + ss * 1000', repl: 'return Date.UTC(y, MONTHS.indexOf(mon), d, hh, mm, ss)', desc: '第846項: 改回Date.UTC(年份0~99對映為19xx)' },
+    { id: 'D06', file: 'src/retryAfter.mjs', anchor: '${pad(y, 4)}-', repl: '${y}-', desc: '第846項: 年份不補零(0000~0999誤判無效)' },
+    { id: 'D07', file: 'src/retryAfter.mjs', anchor: 'MONTHS.indexOf(mon) + 1', repl: 'MONTHS.indexOf(mon)', desc: '第846項: 月份少1' },
+    { id: 'D08', file: 'test/tools/toyAdapters.mjs', anchor: 'getTimeBetween(from, to, \'days\')', repl: 'getTimeBetween(from, to, \'days\').slice(1)', desc: '第846項: 日列舉漏首日' },
+    { id: 'D09', file: 'test/tools/toyAdapters.mjs', anchor: 'getTimeBetween(from.slice(0, 7), to.slice(0, 7), \'months\')', repl: 'getTimeBetween(from, to, \'months\')', desc: '第846項: 日字串未截為月(月列舉為空)' },
+    { id: 'D10', file: 'test/tools/toyAdapters.mjs', anchor: 'slice(0, 10) <= getMonthLastDay(unit.key)', repl: 'slice(0, 10) < getMonthLastDay(unit.key)', desc: '第846項: 月末日取得者不算開放' },
+    { id: 'D11', file: 'test/tools/toyAdapters.mjs', anchor: '<= getMonthLastDay(unit.key)', repl: '<= `${unit.key}-01`', desc: '第846項: 開放中之判定以本月初為界' },
+    /* eslint-enable no-template-curly-in-string */
+    { id: 'D12', file: 'src/retryAfter.mjs', anchor: 'if (ss > 60) {', repl: 'if (ss > 60 || y >= 9999) {', desc: '第846項: 年份上界9999被拒' },
 ]
 
 

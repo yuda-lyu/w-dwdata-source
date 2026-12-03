@@ -1,3 +1,5 @@
+import getTimeBetween from 'wsemi/src/getTimeBetween.mjs'
+import getMonthLastDay from 'wsemi/src/getMonthLastDay.mjs'
 import { defineAdapter, fixedOffsetClock } from '../../src/WDwdataSource.mjs'
 
 
@@ -8,17 +10,8 @@ import { defineAdapter, fixedOffsetClock } from '../../src/WDwdataSource.mjs'
 let valOf = (day, i) => Number(day.replace(/-/g, '')) * 10 + i
 
 
-//daysOf, [from, to]之各日
-let daysOf = (from, to) => {
-    let r = []
-    let t = Date.parse(`${from}T00:00:00Z`)
-    let e = Date.parse(`${to}T00:00:00Z`)
-    while (t <= e) {
-        r.push(new Date(t).toISOString().slice(0, 10))
-        t += 86400000
-    }
-    return r
-}
+//daysOf, [from, to]之各日('YYYY-MM-DD'; from晚於to或非有效日為[])
+let daysOf = (from, to) => getTimeBetween(from, to, 'days')
 
 
 //parseJson, Buffer轉JSON(失敗回傳undefined)
@@ -123,35 +116,8 @@ let dailyRoute = (st) => (rq) => {
 let monthKey = (d) => d.slice(0, 7)
 
 
-//monthsOf, [from, to]之各月
-let monthsOf = (from, to) => {
-    let r = []
-    let y = Number(from.slice(0, 4))
-    let m = Number(from.slice(5, 7))
-    let ey = Number(to.slice(0, 4))
-    let em = Number(to.slice(5, 7))
-    while (y < ey || (y === ey && m <= em)) {
-        r.push(`${y}-${String(m).padStart(2, '0')}`)
-        m++
-        if (m > 12) {
-            m = 1
-            y++
-        }
-    }
-    return r
-}
-
-
-//nextMonthOf, 下一個月'YYYY-MM'
-let nextMonthOf = (ym) => {
-    let y = Number(ym.slice(0, 4))
-    let m = Number(ym.slice(5, 7)) + 1
-    if (m > 12) {
-        m = 1
-        y++
-    }
-    return `${y}-${String(m).padStart(2, '0')}`
-}
+//monthsOf, [from, to]之各月('YYYY-MM'; from、to為日或月之字串, 只取其月; from之月晚於to之月或非有效月為[])
+let monthsOf = (from, to) => getTimeBetween(from.slice(0, 7), to.slice(0, 7), 'months')
 
 
 //serRecs, 一月之原列(依日期排序之JSON; 同內容同位元組)
@@ -245,7 +211,7 @@ let makeMonthlyAdapter = (o) => {
         unitKeyOfDay: (day) => monthKey(day),
         isUnitKey: (k) => /^\d{4}-(0[1-9]|1[0-2])$/.test(k),
         //開放中: 當月; 或已存本體取得於該月結束之前(月中取得者, 月後再取一次並依鍵合併)
-        isOpen: (unit, env, stored) => unit.key === monthKey(env.today) || (stored !== null && stored !== undefined && typeof stored.fetchedAt === 'string' && stored.fetchedAt < `${nextMonthOf(unit.key)}-01T00:00:00.000Z`),
+        isOpen: (unit, env, stored) => unit.key === monthKey(env.today) || (stored !== null && stored !== undefined && typeof stored.fetchedAt === 'string' && stored.fetchedAt.slice(0, 10) <= getMonthLastDay(unit.key)),
         obtain: async (unit, env) => {
             let c = await loadAll(env)
             if (c.fail) {

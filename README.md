@@ -107,10 +107,10 @@ npm test
 
 | 檔 | 案數 | 內容 |
 |---|---|---|
-| `unit-retryAfter` | 8 | Retry-After 之整數秒、三種 HTTP 日期、多值、不合 |
+| `unit-retryAfter` | 10 | Retry-After 之整數秒、三種 HTTP 日期、多值、不合、閏年與閏秒與年份邊界 |
 | `unit-gate` | 10 | 以鍵節制之間隔、在途上限、冷卻、時基、快照不再包層(含他份副本) |
 | `unit-opts` | 16 | 選項之讀取與拒收,訊息不帶值 |
-| `unit-adapter` | 8 | 鉤子之驗證、時差時鐘、契約檢查(含 merges 之鍵形狀) |
+| `unit-adapter` | 11 | 鉤子之驗證、時差時鐘(含日期邊界)、契約檢查(含 merges 之鍵形狀)、玩具來源之日期輔助與開放中判定 |
 | `unit-unitStore` | 9 | 單位檔之雜湊、端點、配對、無法讀取、只有本體 |
 | `unit-sync` | 8 | 定時同步(假時鐘、stopAtSyncDone) |
 | `unit-exports` | 3 | 公開面、不含特定來源 |

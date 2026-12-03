@@ -1,7 +1,7 @@
 import assert from 'assert'
 import { defineAdapter, fixedOffsetClock } from '../src/WDwdataSource.mjs'
 import { HOOKS } from '../src/adapter.mjs'
-import { makeDailyAdapter, makeMonthlyAdapter, makeYearlyAdapter } from './tools/toyAdapters.mjs'
+import { makeDailyAdapter, makeMonthlyAdapter, makeYearlyAdapter, daysOf, monthsOf } from './tools/toyAdapters.mjs'
 import { checkAdapterContract } from './tools/adapterContract.mjs'
 
 
@@ -97,6 +97,64 @@ describe('unit-adapter', function() {
         for (let v of [841, -841, 1.5, '480', null]) {
             assert.throws(() => fixedOffsetClock(v), /^Error: invalid offsetMin: must be an integer from -840 to 840$/)
         }
+    })
+
+    it('fixedOffsetClock之邊界(第846項核實, 維持原寫法): 年份0000~0099不對映為19xx、閏年跨月跨年、時差上下限、無效日為NaN', function() {
+        let utc = fixedOffsetClock(0)
+        //年份0~99: 50年非閏年, 2月28日之次日為3月1日; 0000年為閏年
+        assert.strictEqual(utc.midnightOf('0050-03-01') - utc.midnightOf('0050-02-28'), 86400000)
+        assert.strictEqual(utc.midnightOf('0000-03-01') - utc.midnightOf('0000-02-28'), 2 * 86400000)
+        assert.strictEqual(utc.dayOf(utc.midnightOf('0050-12-31') + 86400000), '0051-01-01')
+        assert.strictEqual(utc.dayOf(utc.midnightOf('0099-12-31')), '0099-12-31')
+        //閏年與跨年; 時差上下限
+        for (let off of [-840, 0, 480, 840]) {
+            let c = fixedOffsetClock(off)
+            for (let d of ['2000-02-29', '2024-02-29', '2025-12-31', '2026-01-01']) {
+                assert.strictEqual(c.dayOf(c.midnightOf(d)), d, `${off} ${d}`)
+                assert.strictEqual(c.dayOf(c.midnightOf(d) - 1) < d, true, `${off} ${d}`)
+            }
+        }
+        assert.strictEqual(utc.dayOf(utc.midnightOf('2024-02-28') + 86400000), '2024-02-29')
+        assert.strictEqual(utc.dayOf(utc.midnightOf('2100-02-28') + 86400000), '2100-03-01')
+        //無效輸入為NaN(不照算)
+        for (let v of ['', null, undefined, 20260101, '2026-1-1', '2026-13-01', '2026-04-31', '2025-02-29', '2026-01-01T00:00:00', new String('2026-01-01')]) { // eslint-disable-line no-new-wrappers
+            assert.ok(Number.isNaN(utc.midnightOf(v)), `input ${String(v)}`)
+        }
+    })
+
+    it('玩具來源之日期輔助改用wsemi(第846項): 閏年跨月跨年、起訖相同、反向、無效輸入為[]; 年份0000~0099補零', function() {
+        assert.deepStrictEqual(daysOf('2024-02-27', '2024-03-01'), ['2024-02-27', '2024-02-28', '2024-02-29', '2024-03-01'])
+        assert.deepStrictEqual(daysOf('2025-12-31', '2026-01-01'), ['2025-12-31', '2026-01-01'])
+        assert.deepStrictEqual(daysOf('2026-01-05', '2026-01-05'), ['2026-01-05'])
+        assert.deepStrictEqual(daysOf('2026-01-06', '2026-01-05'), [])
+        assert.deepStrictEqual(daysOf('2026-02-30', '2026-03-02'), []) //舊寫法: ['2026-03-02'](不存在之日期進位)
+        assert.deepStrictEqual(monthsOf('2025-11-15', '2026-02-01'), ['2025-11', '2025-12', '2026-01', '2026-02'])
+        assert.deepStrictEqual(monthsOf('2026-02-01', '2026-02-28'), ['2026-02'])
+        assert.deepStrictEqual(monthsOf('2026-02', '2026-02'), ['2026-02'])
+        assert.deepStrictEqual(monthsOf('2026-03-01', '2026-02-01'), [])
+        assert.deepStrictEqual(monthsOf('2026-02-28', '2026-02-01'), ['2026-02']) //只取月: 同月之反向日期仍為該月
+        assert.deepStrictEqual(monthsOf('0099-12-30', '0100-01-02'), ['0099-12', '0100-01']) //舊寫法: ['99-12', '100-01']
+        assert.deepStrictEqual(monthsOf('', ''), []) //舊寫法: ['0-00']
+        assert.deepStrictEqual(monthsOf('2026-13-01', '2026-13-02'), []) //舊寫法: ['2026-13']
+    })
+
+    it('月單位玩具來源之開放中判定: 已存本體取得於該月結束(下月1日00:00Z)之前者為開放(跨年、年份0099與9999; 第846項: 月末改用wsemi之getMonthLastDay)', function() {
+        let a = makeMonthlyAdapter({ firstDay: '2025-01-01' })
+        let env = { today: '2027-06-15' }
+        let open = (key, fetchedAt) => a.isOpen({ key }, env, { state: 'data', fetchedAt })
+        assert.strictEqual(open('2026-12', '2026-12-31T23:59:59.999Z'), true)
+        assert.strictEqual(open('2026-12', '2027-01-01T00:00:00.000Z'), false)
+        assert.strictEqual(open('2026-02', '2026-02-28T23:59:59.999Z'), true)
+        assert.strictEqual(open('2026-02', '2026-03-01T00:00:00.000Z'), false)
+        assert.strictEqual(open('2026-11', '2026-11-30T23:59:59.999Z'), true)
+        assert.strictEqual(open('2026-11', '2026-12-01T00:00:00.000Z'), false)
+        //年份邊界: 舊寫法以字串拼接下月, 0099-12得'100-01'(誤開放)、9999-12得'10000-01'(取得於2026年者誤判不開放)
+        assert.strictEqual(open('0099-12', '0099-12-31T23:59:59.999Z'), true)
+        assert.strictEqual(open('0099-12', '0100-01-01T00:00:00.000Z'), false)
+        assert.strictEqual(open('9999-12', '2026-01-01T00:00:00.000Z'), true)
+        assert.strictEqual(open('9999-12', '9999-12-31T23:59:59.999Z'), true)
+        assert.strictEqual(a.isOpen({ key: '2027-06' }, env, null), true) //當月
+        assert.strictEqual(a.isOpen({ key: '2027-05' }, env, null), false) //非當月且無已存
     })
 
     it('R1: 契約檢查以單位迴圈實際所用之parsed(codes為null)驗keysOf; 非空本體得空鍵者不合; 空Set之驗不過者不合', function() {
