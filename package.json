@@ -1,12 +1,12 @@
 {
   "name": "w-dwdata-source",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "main": "dist/w-dwdata-source.umd.js",
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
-    "wsemi": "^1.9.94"
+    "wsemi": "^1.9.95"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.34"
