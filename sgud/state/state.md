@@ -4,7 +4,8 @@
 
 ## 版本與發布
 
-- 已發布 1.0.1(`package.json` 之 version;發布由使用者之流程,本套件不自行升版).工作樹為 1.0.2 之內容(採用端回饋 R1~R12 與外審之修正),待發布.只依 wsemi(Level 4).
+- `package.json` 之 version 為 1.0.3(使用端已裝 1.0.3,含採用端回饋 R1~R12 與下載／讀取之分類;發布由使用者之流程,本套件不自行升版).工作樹另含第838項(已存資料之單位而本輪回空之回報、讀取時以連結保存之單位),待發布.只依 wsemi(Level 4).
+- 第838項之 dist 已重建(2026-12-03);`npm pack` 之包於乾淨目錄(只放本包與 wsemi)驗:UMD 與 ESM 入口匯出相同,兩者之冒煙(transient 之縮減回報、junction 之分桶夾讀取)結果相同(見 `exp/experience.md` 同日條).
 - 建置:`toolg/gDistRollup.mjs` 產 `dist/w-dwdata-source.umd.js`(UMD,具名匯出;外部模組 path、fs、zlib、crypto).`npm pack` 之包於乾淨目錄安裝後,UMD 與 `src/WDwdataSource.mjs` 之匯出相同(27 個),`test/tools/` 七個工具(含 `syncStop`)可深層取用,ESM 與 UMD 之 `timeGrace` 讀取與 `runSave` 之拒收一致(2026-12-03,1.0.2 之內容).
 
 ## 各功能
@@ -17,16 +18,18 @@
 | 以鍵節制(間隔取較大者、在途上限、冷卻跨輪、時基分開;同一注入之時鐘跨呼叫共用,他份副本亦共用) | 完成(1.0.2:R3) | SRC-REQ-4、7 | `unit-gate`、`api-request`、`api-unitsAdopter` |
 | 單位檔(表頭 v2;只有本體為壞檔;只寫表頭) | 完成(1.0.2:R8、R4) | SRC-STORE-1、2 | `unit-unitStore` |
 | 鉤子之定義與驗證、時差時鐘、契約檢查工具(keysOf 以 codes 為 null 驗、merges 三份本體之鍵形狀) | 完成(1.0.2:R1) | SRC-ADP-1~4 | `unit-adapter` |
-| 單位迴圈、依鍵提交、寫前驗、結果物件(failed 之 request;unrepaired;env.stored 系列;env.shared;請求標籤;isOpen 之 stored 與只更新表頭;obtain 之 fetchedAt) | 完成(1.0.2:R2、R4、R8、R9、R12) | SRC-UNIT-1~14 | `api-units`、`api-unitsAdopter` |
-| 讀取與下載(下載之 invalid 與存檔一致;讀取辨識只有本體之單位) | 完成(1.0.2:主控裁示) | SRC-UNIT-11 | `api-units`、`api-unitsAdopter` |
+| 單位迴圈、依鍵提交、寫前驗、結果物件(failed 之 request;unrepaired;env.stored 系列;env.shared;請求標籤;isOpen 之 stored 與只更新表頭;obtain 之 fetchedAt;已存資料而回空 transient 者回報縮減,outOfWindow 照舊 unavailable) | 完成(1.0.2:R2、R4、R8、R9、R12;第838項①) | SRC-UNIT-1~14(第838項:SRC-UNIT-3) | `api-units`、`api-unitsAdopter` |
+| 讀取與下載(下載之 invalid 與存檔一致;讀取辨識只有本體之單位;讀取跟隨符號連結與目錄連結;根層無法判定之連結依有無分桶分流) | 完成(1.0.2:主控裁示;第838項②與外審 B1、B2) | SRC-UNIT-11 | `api-units`、`api-unitsAdopter` |
 | 同步(含測試輔助 `stopAtSyncDone`) | 完成(1.0.2:R11) | SRC-SYNC-1 | `unit-sync`、`api-units` |
 | 選項(家族對 dspec 之單一實作;proxy 拒收;timeGrace 非負安全整數) | 完成(1.0.2:R5) | SRC-OPT-1~8 | `unit-opts` |
 | 文件(R6 逐列檢核在 obtain、R7 計數核對之範例、R10 全史全部重取之寫法) | 完成 | rulebook_users | README、`toyAdapters.mjs` |
 
-- 測試:`npm test` 138 案全綠(10 檔;連跑 5 次、發布包解開之目錄 1 次).變異 109 項:108 項殺死,N21 為 Windows 上之等價變異(路徑中段為檔時 Windows 回 ENOENT 而非 ENOTDIR;Linux 上方有鑑別力).清單 `test/tools/mutations.mjs`,跑器 `test/tools/mutate.mjs`.
-- 使用端之相容:以最終之包取代三個使用端複本之 `node_modules` 後,全史型 71/71、分頁型 77/77 綠;日報型依 `rulebook_users.md`〈1.0.2 對使用端之影響〉①②調整其測試後 79/79;⑬⑭ 無須再改其測試(2026-12-03).
+- 測試:`npm test` 145 案全綠(10 檔;第838項〔含外審之補正〕後連跑 3 次).變異 130 項:129 項殺死,N21 為 Windows 上之等價變異(路徑中段為檔時 Windows 回 ENOENT 而非 ENOTDIR;Linux 上方有鑑別力).清單 `test/tools/mutations.mjs`,跑器 `test/tools/mutate.mjs`.
+- 使用端之相容(第838項,2026-12-03):以本輪之包取代三個使用端複本之 `node_modules` 後,日報型 84/84、全史型 78/78、分頁型 83/83(取代前基準同數),無須改其測試;影響見 `rulebook_users.md`〈第838項對使用端之影響〉⑮⑯.
 
 ## 已知缺口與待辦
 
-- 各使用端之正式改用 1.0.2(依 `rulebook_users.md` 之影響表移除權宜)由各使用端之實作輪進行.
+- 各使用端之正式改用(依 `rulebook_users.md` 之影響表移除權宜;第838項之 ⑮⑯ 為選配之清理)由各使用端之實作輪進行.
+- 已知限制(既有,未改):分桶夾名之大小寫別名讀取不列(SRC-UNIT-11);closed、notListed、unconfirmed 而已存資料為 0 鍵者 replace 記 shrunk(nOld 0)、merge 不記(SRC-UNIT-3).待主控裁示:outOfWindow 不納入縮減回報(第838項報告〈需裁示〉1).
+- 檔案符號連結之讀取只以替身驗(本機無建立之權限);真實之檔案符號連結待有權限之環境(Linux 或開發人員模式)重跑 `api-unitsAdopter`〈第838項〉(該案於可建立時自動改用真連結).
 - 每輪全驗已存單位(解壓並 `checkStored`)之成本未量測(設計報告 R16);長歷史之使用端改用時量測.

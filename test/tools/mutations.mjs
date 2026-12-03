@@ -1,5 +1,5 @@
 //mutations, 變異之清單(供test/tools/mutate.mjs): 每項 { id, file, anchor(須於該檔恰出現1次), repl, desc, files(選用; 只跑這些測試檔) }; 改碼使錨點改變者同步改此清單(跑器報ANCHOR即須處理)
-//M01~M53: 1.0.0~1.0.1之契約(帳本SRC-*); N01~N22: 1.0.2之採用端回饋(R1~R12); N23~N48: 外審所補之測試; N49~N51: 下載與讀取之分類(主控裁示)
+//M01~M53: 1.0.0~1.0.1之契約(帳本SRC-*); N01~N22: 1.0.2之採用端回饋(R1~R12); N23~N48: 外審所補之測試; N49~N56: 下載與讀取之分類(主控裁示); N57~N77: 已存資料之單位而本輪回空之回報、讀取時以連結保存之單位(第838項; N70~N77為外審所補)
 
 
 let MUTATIONS = [
@@ -61,7 +61,7 @@ let MUTATIONS = [
     { id: 'N02', file: 'src/units.mjs', anchor: 'let protect = ex.state === \'bad\' && full === null && !marker', repl: 'let protect = false', desc: 'R8 不保護不合格之已存檔' },
     { id: 'N03', file: 'src/units.mjs', anchor: 'marker = safeCheck(adapter, ex.body, mh, u, new Set()).ok', repl: 'marker = false', desc: 'R8 只有端點不同之合格記號亦保護' },
     { id: 'N04', file: 'src/units.mjs', anchor: 'if (cls === \'transient\') {\n                if (protect) {', repl: 'if (cls === \'transient\') {\n                if (false) {', desc: 'R8 transient不記unrepaired' },
-    { id: 'N05', file: 'src/units.mjs', anchor: 'if (cls === \'outOfWindow\') {\n                if (protect) {', repl: 'if (cls === \'outOfWindow\') {\n                if (false) {', desc: 'R8 outOfWindow不記unrepaired' },
+    { id: 'N05', file: 'src/units.mjs', anchor: '(窗外之單位刪後無從重取)\n                if (protect) {', repl: '(窗外之單位刪後無從重取)\n                if (false) {', desc: 'R8 outOfWindow不記unrepaired(第838項起錨點含窗外段之註解)' },
     { id: 'N06', file: 'src/unitStore.mjs', anchor: 'return readBodyOnly(files)', repl: 'return { state: \'absent\', why: \'\', head: null, body: null }', desc: 'R8 只有本體當不存在' },
     { id: 'N07', file: 'src/units.mjs', anchor: 'if (isOpenSafe(adapter, u, makeEnv(run, adapter, b2, u.key), st)) {', repl: 'if (true) {', desc: 'R4 不更新表頭(每輪重取不止)' },
     { id: 'N08', file: 'src/units.mjs', anchor: 'let open = isOpenSafe(adapter, u, makeEnv(run, adapter, base, u.key), base.stored.get(u.key))', repl: 'let open = isOpenSafe(adapter, u, makeEnv(run, adapter, base, u.key), null)', desc: 'R4 isOpen不給stored' },
@@ -114,9 +114,32 @@ let MUTATIONS = [
     { id: 'N51', file: 'src/units.mjs', anchor: 'if (!seen.has(k)) {', repl: 'if (true) {', desc: '讀取時兩檔齊之單位列兩次' },
     { id: 'N52', file: 'src/units.mjs', anchor: 'if (isPlainObj(o) && o.kind === \'ok\') {', repl: 'if (false) {', desc: '下載回ok而本體非Buffer者不歸invalidBody' },
     { id: 'N53', file: 'src/units.mjs', anchor: 'else if (isPlainObj(o) && typeof o.kind === \'string\'', repl: 'else if (typeof o.kind === \'string\'', desc: '下載之非物件回傳使呼叫reject' },
-    { id: 'N54', file: 'src/units.mjs', anchor: 'if (!f.isFile()) {', repl: 'if (false) {', desc: '讀取時分桶內與單位檔同名之資料夾當成檔' },
-    { id: 'N55', file: 'src/units.mjs', anchor: 'let k = keyOfName(e.name)', repl: 'let k = e.name.endsWith(\'.head.json\') ? keyOfName(e.name) : null', desc: '讀取時根層之只有本體之單位不列' },
+    { id: 'N54', file: 'src/units.mjs', anchor: 'if (tf !== \'file\' && !isPlainObj(tf)) {', repl: 'if (false) {', desc: '讀取時分桶內與單位檔同名之資料夾當成檔(第838項起錨點改為連結判定後之條件)' },
+    { id: 'N55', file: 'src/units.mjs', anchor: 'if (t === \'file\') {\n            let k = keyOfName(e.name)', repl: 'if (t === \'file\') {\n            let k = e.name.endsWith(\'.head.json\') ? keyOfName(e.name) : null', desc: '讀取時根層之只有本體之單位不列(第838項起錨點含一般檔之分支)' },
     { id: 'N56', file: 'src/units.mjs', anchor: 'for (let i = 0; i < 2 && !ck.ok; i++) {', repl: 'for (let i = 0; i < 1 && !ck.ok; i++) {', desc: '讀取不合者不重讀' },
+
+    //第838項: 已存資料之單位而本輪回空之回報(主控裁示①; N68、N69為0鍵與鍵不合之格)、讀取時以連結保存之單位(②)
+    { id: 'N57', file: 'src/units.mjs', anchor: 'if (hasData) {\n                //已存資料之單位而本輪回空', repl: 'if (hasData && cls !== \'transient\') {\n                //已存資料之單位而本輪回空', desc: '已存資料而transient者只計pending' },
+    { id: 'N58', file: 'src/units.mjs', anchor: 'if (cls === \'outOfWindow\') {\n                //窗外', repl: 'if (cls === \'outOfWindow\' && !hasData) {\n                //窗外', desc: '已存資料而outOfWindow者記shrunk(誤報縮減, 誘使刪除無從重取之單位)' },
+    { id: 'N59', file: 'src/units.mjs', anchor: 'if (hasData) {\n                //已存資料之單位而本輪回空', repl: 'if (hasData || ex.state === \'ok\') {\n                //已存資料之單位而本輪回空', desc: '只存記號之單位亦當成已存資料(誤報縮減)' },
+    { id: 'N60', file: 'src/units.mjs', anchor: 'emit(u, \'shrunk\', cls)', repl: 'emit(u, \'shrunk\')', desc: 'replace之縮減事件不帶空回應之類別' },
+    { id: 'N61', file: 'src/units.mjs', anchor: 'emit(u, \'notInResponse\', cls)', repl: 'emit(u, \'notInResponse\')', desc: 'merge之縮減事件不帶空回應之類別' },
+    { id: 'N62', file: 'src/units.mjs', anchor: 'if (!e.isSymbolicLink()) {\n            return null', repl: 'if (true) {\n            return null', desc: '讀取時連結一律略過(1.0.2之行為)' },
+    { id: 'N63', file: 'src/units.mjs', anchor: 'await fs.promises.stat(path.join(parent, e.name))', repl: 'await fs.promises.lstat(path.join(parent, e.name))', desc: '讀取時連結不跟隨(lstat)' },
+    { id: 'N64', file: 'src/units.mjs', anchor: 'if (err && (err.code === \'ENOENT\' || err.code === \'ENOTDIR\')) {\n                return null', repl: 'if (false) {\n                return null', desc: '目標不存在之連結當成無法判定(reject)' },
+    { id: 'N65', file: 'src/units.mjs', anchor: 'else if (bucketed) {\n                throw errFolder(t)', repl: 'else if (false) {\n                throw errFolder(t)', desc: '可能有分桶之報表: 根層目標無法判定之他項靜默略過(外審B1)' },
+    { id: 'N66', file: 'src/units.mjs', anchor: 'if (isKey(k) && bucketOfSafe(adapter, k) === null) {\n                if (inRange(k)) {', repl: 'if (false) {\n                if (inRange(k)) {', desc: '根層目標無法判定之單位檔不列(無分桶之報表靜默漏讀)' },
+    { id: 'N67', file: 'src/units.mjs', anchor: 'if (tf !== \'file\' && !isPlainObj(tf)) {', repl: 'if (tf !== \'file\') {', desc: '分桶夾內目標無法判定之單位檔名連結靜默略過' },
+    { id: 'N68', file: 'src/units.mjs', anchor: 'let oldKeys = normKeys(adapter, exParsed)\n                if (oldKeys === null) {', repl: 'let oldKeys = normKeys(adapter, exParsed) || []\n                if (oldKeys === null) {', desc: '已存本體之鍵不合當成0鍵(靜默)' },
+    { id: 'N69', file: 'src/units.mjs', anchor: 'if (cls === \'transient\' && oldKeys.length === 0) {', repl: 'if (false) {', desc: '0鍵之已存資料而transient者報縮減(無可縮減而誤報, 不計pending)' },
+    { id: 'N70', file: 'src/units.mjs', anchor: 'let bucketed = hasBuckets(adapter)', repl: 'let bucketed = true', desc: '無分桶之報表: 根層無關之連結誤拒整份讀取(外審B2)' },
+    { id: 'N71', file: 'src/adapter.mjs', anchor: 'let hasBuckets = (a) => a.bucketOf !== NO_BUCKET', repl: 'let hasBuckets = (a) => false', desc: '給了bucketOf之報表當成無分桶(根層無法判定之項靜默略過)' },
+    { id: 'N72', file: 'src/units.mjs', anchor: 'if (inRange(k)) {\n                    add(k, null)', repl: 'if (true) {\n                    add(k, null)', desc: '根層目標無法判定之單位檔不經範圍篩選' },
+    { id: 'N73', file: 'src/units.mjs', anchor: 'let tf = await typeOf(path.join(dir, e.name), f)', repl: 'let tf = f.name.endsWith(\'.body.gz\') && f.isSymbolicLink() ? null : await typeOf(path.join(dir, e.name), f)', desc: '分桶夾內只有本體之連結單位靜默漏讀(外審G3)' },
+    { id: 'N74', file: 'src/units.mjs', anchor: 'if (isKey(k) && bucketOfSafe(adapter, k) === e.name && inRange(k)) {', repl: 'if (isKey(k) && bucketOfSafe(adapter, k) === e.name && (inRange(k) || f.isSymbolicLink())) {', desc: '分桶夾內之連結單位不經範圍篩選(外審G4)' },
+    { id: 'N75', file: 'src/units.mjs', anchor: 'if (hasData) {\n                //已存資料之單位而本輪回空', repl: 'if (hasData && !(guard && cls === \'transient\')) {\n                //已存資料之單位而本輪回空', desc: '可作基準之壞檔而transient者只計pending(外審G1)' },
+    { id: 'N76', file: 'src/units.mjs', anchor: 'noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', repl: 'if (ex.state === \'ok\') {\n                    writeHead(files, ex.head)\n                }\n                noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', desc: '回空之縮減仍以相同位元組重寫表頭(外審G5)' },
+    { id: 'N77', file: 'src/units.mjs', anchor: 'if (hasData) {\n                //已存資料之單位而本輪回空', repl: 'if (hasData && cls !== \'closed\') {\n                //已存資料之單位而本輪回空', desc: 'closed之記號覆寫已存資料(外審G6)' },
 ]
 
 

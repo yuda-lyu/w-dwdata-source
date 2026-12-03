@@ -6,7 +6,7 @@ import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import isday from 'wsemi/src/isday.mjs'
 import { takeTimers, isStopped } from './timers.mjs'
 import { KINDS, createRequester, keyOfUrl } from './request.mjs'
-import { isAdapter } from './adapter.mjs'
+import { isAdapter, hasBuckets } from './adapter.mjs'
 import { toEndpoint, showCode, showId } from './opts.mjs'
 import { unitFiles, readUnit, makeHead, writeUnit, writeHead } from './unitStore.mjs'
 
@@ -751,16 +751,8 @@ let saveAdapterCore = async (run, g, s, res) => {
                 fail(u.key, 'invalidEmpty')
                 continue
             }
-            if (cls === 'transient') {
-                if (protect) {
-                    unrepaired()
-                    continue
-                }
-                res.nPending++
-                emit(u, 'pending')
-                continue
-            }
             if (cls === 'outOfWindow') {
+                //窗外(來源已不提供該單位): 不寫, 記入unavailable; 已存資料者亦然——非資料之縮減, 不以shrunk/notInResponse提示「確認後刪檔重建」(窗外之單位刪後無從重取)
                 if (protect) {
                     unrepaired()
                     continue
@@ -770,18 +762,37 @@ let saveAdapterCore = async (run, g, s, res) => {
                 continue
             }
             if (hasData) {
-                let oldKeys = normKeys(adapter, exParsed) || []
+                //已存資料之單位而本輪回空(closed、notListed、unconfirmed、transient): 不寫、不動原檔, 回報縮減(replace記shrunk, merge記notInResponse; 事件之kind為空回應之類別), transient亦不只計pending(原則3)
+                let oldKeys = normKeys(adapter, exParsed)
+                if (oldKeys === null) {
+                    fail(u.key, 'invalidKeys') //已存本體之鍵不合(與依鍵提交之ok段一致): 無從判斷縮減, 不當成0鍵
+                    continue
+                }
+                if (cls === 'transient' && oldKeys.length === 0) {
+                    res.nPending++ //已存資料無任何鍵: 無可縮減, 照舊計pending
+                    emit(u, 'pending')
+                    continue
+                }
                 if (adapter.commit === 'replace') {
                     res.shrunk.push({ source: adapter.source, report: adapter.report, unit: u.key, nOld: oldKeys.length, nNew: 0, nLost: oldKeys.length })
-                    emit(u, 'shrunk')
+                    emit(u, 'shrunk', cls)
                 }
                 else {
                     if (oldKeys.length > 0) {
                         rec(res.notInResponse, oldKeys.length)
                     }
-                    emit(u, 'notInResponse')
+                    emit(u, 'notInResponse', cls)
                 }
                 noteMissing(u, exParsed)
+                continue
+            }
+            if (cls === 'transient') {
+                if (protect) {
+                    unrepaired()
+                    continue
+                }
+                res.nPending++
+                emit(u, 'pending')
                 continue
             }
             if (protect) {
@@ -863,7 +874,7 @@ let isRunSettings = (rs) => {
 
 
 /**
- * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(壞檔、只有本體、完整解析不過者)且非可作基準之資料、亦非只有端點不同之合格記號，而本輪無資料可寫(空回應)者：不寫記號、不動原檔，記入failed(kind為'unrepaired')。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
+ * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(壞檔、只有本體、完整解析不過者)且非可作基準之資料、亦非只有端點不同之合格記號，而本輪無資料可寫(空回應)者：不寫記號、不動原檔，記入failed(kind為'unrepaired')。已存資料(含可作基準者)之單位而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))；'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)；以上皆以上述之unrepaired為先。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
  * 本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)。
  * 設定不合即reject固定訊息(不帶值)。
  *
@@ -1055,7 +1066,7 @@ let runDownload = async (adapter, ctx, signal = null) => {
 
 
 /**
- * 讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/<dir...>(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。
+ * 讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/<dir...>(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。
  *
  * @async
  * @function runRead
@@ -1120,6 +1131,28 @@ let runRead = async (adapter, ctx) => {
             return false
         }
     }
+    let typeOf = async (parent, e) => {
+        //目錄項之種類: 符號連結(含junction)依其目標(stat跟隨; 與存檔經路徑讀取一致); 目標不存在(ENOENT、ENOTDIR)者為null(同存檔之不存在); 目標無法判定者回傳 { code }
+        if (e.isFile()) {
+            return 'file'
+        }
+        if (e.isDirectory()) {
+            return 'dir'
+        }
+        if (!e.isSymbolicLink()) {
+            return null
+        }
+        try {
+            let st = await fs.promises.stat(path.join(parent, e.name))
+            return st.isFile() ? 'file' : st.isDirectory() ? 'dir' : null
+        }
+        catch (err) {
+            if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+                return null
+            }
+            return { code: err && err.code }
+        }
+    }
     let found = []
     let seen = new Set() //同一單位之兩檔只列一次
     let add = (k, bucket) => {
@@ -1128,14 +1161,28 @@ let runRead = async (adapter, ctx) => {
             found.push({ key: k, bucket })
         }
     }
+    let bucketed = hasBuckets(adapter) //未給bucketOf(預設無分桶)者, 根層之他項不可能為分桶夾
     for (let e of entries) {
-        if (e.isFile()) {
+        let t = await typeOf(dir, e)
+        if (t === 'file') {
             let k = keyOfName(e.name)
             if (isKey(k) && bucketOfSafe(adapter, k) === null && inRange(k)) {
                 add(k, null)
             }
         }
-        else if (e.isDirectory()) {
+        else if (isPlainObj(t)) {
+            //目標無法判定之連結: 為根層之單位檔(鍵合且無分桶)者照列(範圍內; 交讀取判定, 讀不到即reject can not read data file, 同存檔之readError); 其他者於可能有分桶之報表可能為分桶夾, 同資料夾無法讀取而reject(不靜默漏讀); 無分桶之報表略過(不可能遮住單位)
+            let k = keyOfName(e.name)
+            if (isKey(k) && bucketOfSafe(adapter, k) === null) {
+                if (inRange(k)) {
+                    add(k, null)
+                }
+            }
+            else if (bucketed) {
+                throw errFolder(t)
+            }
+        }
+        else if (t === 'dir') {
             let names = null
             try {
                 names = await fs.promises.readdir(path.join(dir, e.name), { withFileTypes: true })
@@ -1144,10 +1191,14 @@ let runRead = async (adapter, ctx) => {
                 throw errFolder(err)
             }
             for (let f of names) {
-                if (!f.isFile()) {
-                    continue //與單位檔同名之資料夾略過(與根層一致)
-                }
                 let k = keyOfName(f.name)
+                if (k === null) {
+                    continue
+                }
+                let tf = await typeOf(path.join(dir, e.name), f)
+                if (tf !== 'file' && !isPlainObj(tf)) {
+                    continue //與單位檔同名之資料夾、目標不存在之連結略過(與根層一致)
+                }
                 if (isKey(k) && bucketOfSafe(adapter, k) === e.name && inRange(k)) {
                     add(k, e.name)
                 }

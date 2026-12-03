@@ -140,7 +140,7 @@ let defineAdapter = (def) => {
         }
         return f
     }
-    let bucketOf = opt('bucketOf', () => null)
+    let bucketOf = opt('bucketOf', NO_BUCKET)
     let isOpen = opt('isOpen', () => false)
     let gateKeyOf = opt('gateKeyOf', null)
     let classifyStatus = opt('classifyStatus', null)
@@ -174,6 +174,16 @@ let defineAdapter = (def) => {
 
 //DEFINED, 經defineAdapter定義之鉤子(迴圈只收此類, 不收未驗之物件)
 let DEFINED = new WeakSet()
+
+
+//NO_BUCKET, 未給bucketOf時之預設(無分桶)
+function NO_BUCKET() {
+    return null
+}
+
+
+//hasBuckets, 是否可能有分桶(內部使用): 給了bucketOf者一律視為可能有(含自給而恆回null者); 讀取時據以判斷根層之他項可否為分桶夾
+let hasBuckets = (a) => a.bucketOf !== NO_BUCKET
 
 
 //isAdapter, 是否為defineAdapter之回傳(內部使用)
@@ -212,4 +222,4 @@ let fixedOffsetClock = (offsetMin) => {
 }
 
 
-export { HOOKS, defineAdapter, isAdapter, fixedOffsetClock }
+export { HOOKS, defineAdapter, isAdapter, hasBuckets, fixedOffsetClock }

@@ -674,4 +674,280 @@ describe('api-unitsAdopter', function() {
 
     })
 
+    describe('已存資料之單位而本輪回空、以連結保存之單位(第838項; SRC-UNIT-3、SRC-UNIT-11)', function() {
+        let bytesOf = (f) => [fs.readFileSync(f.head), fs.readFileSync(f.body)]
+        let idsOf = (ps) => ps.map((p) => {
+            let s = fs.statSync(p, { bigint: true })
+            return [p, s.ino, s.mtimeNs] //原子寫入換檔(ino變)、就地寫入改時刻(mtime變): 皆可觀察, 位元組相同之重寫亦然
+        })
+        let unitEvs = (ev, key) => ev.filter((e) => e.type === 'unit' && e.unit === key).map((e) => [e.state, e.kind])
+
+        //fs之替身(本機無權建檔案符號連結時): links所列之路徑之目錄項報為連結(stat跟隨仍為一般檔), extra為各資料夾另列之連結名(磁碟上可不存在), errs為stat與readFile拋之錯誤碼, statErrs為只有stat拋之錯誤碼(讀檔照常)
+        let fakeLink = (name) => ({ name, isFile: () => false, isDirectory: () => false, isSymbolicLink: () => true, isBlockDevice: () => false, isCharacterDevice: () => false, isFIFO: () => false, isSocket: () => false })
+        let withFsStandIn = async ({ links = new Set(), extra = new Map(), errs = new Map(), statErrs = new Map() }, fn) => {
+            let fsp = fs.promises
+            let orig = { readdir: fsp.readdir, stat: fsp.stat, readFile: fsp.readFile }
+            let throwIf = (p, m = errs) => {
+                let c = typeof p === 'string' ? m.get(path.resolve(p)) : undefined
+                if (c !== undefined) {
+                    let e = new Error(c)
+                    e.code = c
+                    throw e
+                }
+            }
+            fsp.readdir = async (p, opt) => {
+                let es = await orig.readdir.call(fsp, p, opt)
+                if (!opt || opt.withFileTypes !== true) {
+                    return es
+                }
+                let out = es.map((e) => (links.has(path.resolve(p, e.name)) ? fakeLink(e.name) : e))
+                for (let n of extra.get(path.resolve(p)) || []) {
+                    out.push(fakeLink(n))
+                }
+                return out
+            }
+            fsp.stat = async (p, ...a) => {
+                throwIf(p)
+                throwIf(p, statErrs)
+                return orig.stat.call(fsp, p, ...a)
+            }
+            fsp.readFile = async (p, ...a) => {
+                throwIf(p)
+                return orig.readFile.call(fsp, p, ...a)
+            }
+            try {
+                return await fn()
+            }
+            finally {
+                Object.assign(fsp, orig)
+            }
+        }
+        //把單位檔移到他處並以檔案符號連結指回; 本機無權(EPERM)時複製回原位並登記於links(以替身報為連結)
+        let linkBack = (fp, away, links) => {
+            fs.mkdirSync(path.dirname(away), { recursive: true })
+            fs.renameSync(fp, away)
+            try {
+                fs.symlinkSync(away, fp, 'file')
+            }
+            catch (err) {
+                if (err.code !== 'EPERM') {
+                    throw err
+                }
+                fs.copyFileSync(away, fp)
+                links.add(path.resolve(fp))
+            }
+        }
+        //拆除目錄連結(junction; 不遞迴進目標)並回驗已不存在
+        let unlinkDir = (p) => {
+            try {
+                fs.unlinkSync(p)
+            }
+            catch (err) {
+                fs.rmdirSync(p)
+            }
+            assert.throws(() => fs.lstatSync(p), (err) => err.code === 'ENOENT')
+        }
+
+        it('merge: 開放中之單位已存資料而整單位自來源消失(空回應為transient)者, 記notInResponse(舊鍵數)、status為anomaly, 不只計nPending; 原檔不動', async function() {
+            //規格: 有已存資料而本輪回空(含transient)者回報縮減(merge沿用notInResponse), 不得只計nPending而status為upToDate(主控裁示①, 原則3)
+            let root = rootOf('e838-merge')
+            st1 = { data: genDaily('2025-12-01', '2026-01-20') }
+            st1.route = monthlyRoute(st1)
+            let a = makeMonthlyAdapter({ firstDay: '2025-12-01' })
+            let clock = createFakeTimers({ now: Date.parse('2026-01-20T12:00:00Z') })
+            let st = (ev) => settingsOf(root, { toym: s1.base }, { s: { timers: clock }, opt: { onTrace: (e) => ev.push(e) } })
+            await runSave([{ adapter: a, datasets: ['value'] }], st([]))
+            let jan = filesOf(root, 'toym', ['monthly'], null, '2026-01')
+            let before = bytesOf(jan)
+            let idsBefore = idsOf([jan.head, jan.body])
+            let nJan = st1.data.filter((x) => x.day.startsWith('2026-01')).length
+            assert.ok(nJan > 1, '前提: 當月已存多個鍵')
+            st1.data = st1.data.filter((x) => !x.day.startsWith('2026-01')) //當月之資料整月自來源消失(來源回空, classifyEmpty為transient)
+            clock.advance(86400000)
+            let ev = []
+            let r = await runSave([{ adapter: a, datasets: ['value'] }], st(ev))
+            assert.deepStrictEqual(r.notInResponse.map((x) => [x.unit, x.n]), [['2026-01', nJan]], '舊鍵數記入notInResponse')
+            assert.strictEqual(r.status, 'anomaly')
+            assert.strictEqual(r.nPending, 0, '已存資料之單位不當成待公布')
+            assert.deepStrictEqual(bytesOf(jan), before, '不寫、不動原檔(原則3)')
+            assert.deepStrictEqual(idsOf([jan.head, jan.body]), idsBefore, '兩檔皆未被重寫(表頭之取得時刻不前進)')
+            assert.deepStrictEqual(unitEvs(ev, '2026-01'), [['notInResponse', 'transient']], '事件之kind為空回應之類別')
+            let ev3 = []
+            clock.advance(86400000)
+            let r3 = await runSave([{ adapter: a, datasets: ['value'] }], st(ev3))
+            assert.deepStrictEqual(r3.notInResponse.map((x) => [x.unit, x.n]), [['2026-01', nJan]], '每輪皆報(至使用者處置)')
+        })
+
+        it('replace: 已存資料之單位而本輪回空為transient者記shrunk(nNew為0)、status為anomaly; outOfWindow(窗外)照舊記unavailable(非資料之縮減); 未存或只存記號之單位照舊(transient計pending)', async function() {
+            //規格: 同上(replace沿用shrunk); 窗外之單位來源已不提供, 不提示刪檔重建(刪後無從重取); 無資料可失者(未存、記號)之分類不變
+            let root = rootOf('e838-replace')
+            let a = daily()
+            st1.over['2026-01-05'] = { body: { empty: 'closed' } }
+            await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
+            let f30 = filesOf(root, 'toyd', ['daily'], '2025', '2025-12-30')
+            let f31 = filesOf(root, 'toyd', ['daily'], '2025', '2025-12-31')
+            let f02 = filesOf(root, 'toyd', ['daily'], '2026', '2026-01-02')
+            let f05 = filesOf(root, 'toyd', ['daily'], '2026', '2026-01-05')
+            let before = [bytesOf(f31), bytesOf(f02), bytesOf(f05)]
+            fs.rmSync(f30.head)
+            fs.rmSync(f30.body) //未存之單位
+            st1.over = { '2025-12-30': { body: { empty: 'transient' } }, '2025-12-31': { body: { empty: 'transient' } }, '2026-01-02': { body: { empty: 'outOfWindow' } }, '2026-01-05': { body: { empty: 'transient' } } }
+            let ev = []
+            let r = await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }, { s: { refetchDays: DAYS }, opt: { onTrace: (e) => ev.push(e) } }))
+            assert.deepStrictEqual(r.shrunk, [{ source: 'toyd', report: 'daily', unit: '2025-12-31', nOld: 3, nNew: 0, nLost: 3 }])
+            assert.strictEqual(r.status, 'anomaly')
+            assert.strictEqual(r.nPending, 2, '未存(12-30)與只存記號(01-05)之單位: transient照舊計pending')
+            assert.deepStrictEqual(r.unavailable.map((x) => x.unit), ['2026-01-02'], '已存資料而outOfWindow者照舊記unavailable, 不記shrunk')
+            assert.deepStrictEqual(r.failed, [])
+            assert.deepStrictEqual([bytesOf(f31), bytesOf(f02), bytesOf(f05)], before, '不寫、不動原檔')
+            assert.ok(!fs.existsSync(f30.head) && !fs.existsSync(f30.body), 'transient不寫')
+            assert.deepStrictEqual(['2025-12-30', '2025-12-31', '2026-01-02', '2026-01-05'].map((k) => unitEvs(ev, k)), [[['pending', null]], [['shrunk', 'transient']], [['unavailable', null]], [['pending', null]]])
+        })
+
+        it('已存資料而鍵數為0者回空為transient照舊計pending(無可縮減); 已存本體之鍵不合(keysOf不合)者回空記invalidKeys(不當成0鍵而靜默); 他類照舊', async function() {
+            //規格: 縮減之回報以已存之鍵為準; 鍵無從判斷者以固定之失敗分類提示(原則3; 同依鍵提交之ok段之invalidKeys)
+            let root = rootOf('e838-keys')
+            st1.rowsPer = (day) => (day === '2025-12-31' ? 0 : 3)
+            let d = daily()
+            let badKeys = false
+            let a = defineAdapter({ ...pick(d), keysOf: (p) => (badKeys && p.day === '2026-01-02' ? null : d.keysOf(p)) })
+            await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
+            st1.over = { '2025-12-31': { body: { empty: 'transient' } }, '2026-01-02': { body: { empty: 'transient' } }, '2026-01-05': { body: { empty: 'unconfirmed' } } }
+            badKeys = true
+            let ev = []
+            let r = await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }, { s: { refetchDays: ['2025-12-31', '2026-01-02', '2026-01-05'] }, opt: { onTrace: (e) => ev.push(e) } }))
+            assert.strictEqual(r.nPending, 1, '0鍵之已存資料(12-31): transient照舊計pending')
+            assert.deepStrictEqual(unitEvs(ev, '2025-12-31'), [['pending', null]])
+            assert.deepStrictEqual(r.failed.map((x) => [x.unit, x.kind]), [['2026-01-02', 'invalidKeys']], '已存本體之鍵不合: invalidKeys')
+            assert.deepStrictEqual(r.shrunk.map((x) => [x.unit, x.nOld, x.nLost]), [['2026-01-05', 3, 3]], '他類(unconfirmed)之已存資料照舊記shrunk')
+        })
+
+        it('可作基準之壞檔(只有本體)之已存資料而回空為transient、合格資料而回空為closed者亦回報縮減; 兩者之檔皆未被重寫', async function() {
+            //規格: 已存資料(含可作基準之壞檔)而回空為closed、notListed、unconfirmed、transient者不寫、不動原檔、回報縮減(外審T1之G1、G5、G6)
+            let root = rootOf('e838-guard')
+            let a = makeDailyAdapter({ days: ['2025-12-30', '2025-12-31'] })
+            await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
+            let f30 = filesOf(root, 'toyd', ['daily'], '2025', '2025-12-30')
+            let f31 = filesOf(root, 'toyd', ['daily'], '2025', '2025-12-31')
+            fs.rmSync(f31.head) //只有本體(可解析, 作為依鍵提交之基準)
+            let ids = idsOf([f30.head, f30.body, f31.body])
+            let b31 = fs.readFileSync(f31.body)
+            st1.over = { '2025-12-30': { body: { empty: 'closed' } }, '2025-12-31': { body: { empty: 'transient' } } }
+            let ev = []
+            let r = await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }, { s: { refetchDays: ['2025-12-30', '2025-12-31'] }, opt: { onTrace: (e) => ev.push(e) } }))
+            assert.deepStrictEqual(r.shrunk.map((x) => [x.unit, x.nOld, x.nNew, x.nLost]), [['2025-12-30', 3, 0, 3], ['2025-12-31', 3, 0, 3]])
+            assert.deepStrictEqual([r.status, r.nPending, r.nMarked, r.failed], ['anomaly', 0, 0, []])
+            assert.deepStrictEqual([unitEvs(ev, '2025-12-30'), unitEvs(ev, '2025-12-31')], [[['shrunk', 'closed']], [['shrunk', 'transient']]])
+            assert.deepStrictEqual(idsOf([f30.head, f30.body, f31.body]), ids, '兩單位之檔皆未被重寫(記號不覆寫資料)')
+            assert.ok(fs.readFileSync(f31.body).equals(b31) && !fs.existsSync(f31.head), '只有本體者維持原狀(不補表頭)')
+        })
+
+        it('runRead: 分桶夾為目錄連結(junction)者照常列舉其內之單位(存檔經路徑讀取視為已存, 讀取一致); 目標已不存在之連結略過(同不存在)', async function() {
+            //規格: 讀取之列舉與存檔之判定一致(SRC-UNIT-11); 連結依其目標(stat跟隨)
+            let root = rootOf('e838-junction')
+            let a = daily()
+            let ctx = { root, from: null, to: null, dataset: 'rows', codes: null }
+            await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
+            let full = await runRead(a, ctx)
+            assert.strictEqual(full.rows.length, 12)
+            let b26 = path.join(root, 'toyd', 'daily', '2026')
+            let away = path.join(fdRoot, 'e838-junction-away', '2026')
+            let b27 = path.join(root, 'toyd', 'daily', '2027')
+            let gone = path.join(fdRoot, 'e838-junction-away', '2027')
+            fs.mkdirSync(path.dirname(away), { recursive: true })
+            fs.renameSync(b26, away)
+            fs.symlinkSync(away, b26, 'junction')
+            fs.mkdirSync(gone)
+            fs.symlinkSync(gone, b27, 'junction')
+            fs.rmdirSync(gone) //目標已不存在之連結
+            try {
+                assert.ok(fs.lstatSync(b26).isSymbolicLink() && !fs.readdirSync(path.dirname(b26), { withFileTypes: true }).find((e) => e.name === '2026').isDirectory(), '前提: 分桶夾之目錄項為連結(非資料夾)')
+                let rd = await runRead(a, ctx)
+                assert.deepStrictEqual(rd.rows, full.rows, '連結之分桶夾內之單位照常讀取')
+                let n = s1.reqs.length
+                let r = await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
+                assert.strictEqual(r.nSkipped, 4, '存檔經路徑讀取: 連結之分桶夾內之單位視為已存')
+                assert.strictEqual(s1.reqs.length, n)
+            }
+            finally {
+                unlinkDir(b27)
+                unlinkDir(b26)
+            }
+            assert.ok(fs.existsSync(path.join(away, '2026-01-02.head.json')) && fs.existsSync(path.join(away, '2026-01-05.body.gz')), '連結之目標完好')
+        })
+
+        it('runRead: 單位檔為檔案符號連結(目標為一般檔)者照常讀取, 分桶夾內與根層皆然(本機無權建立時以readdir之替身報為連結)', async function() {
+            //規格: 同上; 連結之單位檔不因Dirent非一般檔而靜默略過
+            let root = rootOf('e838-filelink')
+            let links = new Set()
+            let a = daily()
+            let ctx = { root, from: null, to: null, dataset: 'rows', codes: null }
+            await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
+            let full = await runRead(a, ctx)
+            let f02 = filesOf(root, 'toyd', ['daily'], '2026', '2026-01-02')
+            linkBack(f02.head, path.join(fdRoot, 'e838-filelink-away', 'd.head.json'), links)
+            linkBack(f02.body, path.join(fdRoot, 'e838-filelink-away', 'd.body.gz'), links)
+            st1 = { data: genDaily('2025-11-03', '2026-01-20') }
+            st1.route = monthlyRoute(st1)
+            let m = makeMonthlyAdapter({ firstDay: '2025-11-03' })
+            let clock = createFakeTimers({ now: Date.parse('2026-01-21T12:00:00Z') })
+            await runSave([{ adapter: m, datasets: ['value'] }], settingsOf(root, { toym: s1.base }, { s: { timers: clock } }))
+            let mctx = { root, from: '2025-11-03', to: '2025-12-31', dataset: 'value', codes: null }
+            let mfull = await runRead(m, mctx)
+            assert.strictEqual(mfull.rows.length, 59)
+            let dec = filesOf(root, 'toym', ['monthly'], null, '2025-12')
+            linkBack(dec.head, path.join(fdRoot, 'e838-filelink-away', 'm.head.json'), links)
+            linkBack(dec.body, path.join(fdRoot, 'e838-filelink-away', 'm.body.gz'), links)
+            await withFsStandIn({ links }, async () => {
+                let ds = fs.promises.readdir
+                let es = await ds(path.dirname(f02.head), { withFileTypes: true })
+                let ms = await ds(path.dirname(dec.head), { withFileTypes: true })
+                assert.ok([...es, ...ms].filter((e) => e.name.startsWith('2026-01-02.') || e.name.startsWith('2025-12.')).every((e) => e.isSymbolicLink() && !e.isFile()), '前提: 四個單位檔之目錄項皆為連結')
+                assert.deepStrictEqual((await runRead(a, ctx)).rows, full.rows, '分桶夾內之連結')
+                assert.deepStrictEqual((await runRead(m, mctx)).rows, mfull.rows, '根層之連結')
+                assert.deepStrictEqual((await runRead(a, { ...ctx, to: '2026-01-01' })).rows, full.rows.filter((x) => x.day <= '2026-01-01'), '連結之單位亦經範圍篩選')
+                assert.deepStrictEqual((await runRead(m, { ...mctx, to: '2025-11-30' })).rows, mfull.rows.filter((x) => x.day <= '2025-11-30'), '根層連結之單位亦經範圍篩選')
+                fs.rmSync(f02.head) //只剩本體之連結(表頭遺失)
+                await assert.rejects(runRead(a, ctx), (err) => err.message === 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[daily] unit[2026-01-02]', '只有本體之連結單位亦列入而以壞檔reject(不靜默少列)')
+            })
+        })
+
+        it('runRead: 連結之目標不存在(ENOENT、ENOTDIR)者略過(同不存在); 目標無法判定者——單位檔交讀取判定(讀不到以無法讀取reject、讀得到照常)、可能有分桶之報表之根層他項以資料夾無法讀取reject(不靜默漏讀)、無分桶之報表之根層他項略過(不誤拒)', async function() {
+            //規格: 同存檔(兩檔皆不存在為不存在; 檔案存在而無法讀取為readError, 讀取reject can not read data file); 讀資料夾失敗reject can not read data folder; 外審B1、B2
+            let root = rootOf('e838-linkerr')
+            let a = daily()
+            let ctx = { root, from: null, to: null, dataset: 'rows', codes: null }
+            await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
+            let full = await runRead(a, ctx)
+            let rep = path.resolve(root, 'toyd', 'daily')
+            let b26 = path.join(rep, '2026')
+            let rowsWith = async (o, c = ctx, ad = a) => withFsStandIn(o, async () => (await runRead(ad, c)).rows)
+            assert.deepStrictEqual(await rowsWith({ extra: new Map([[b26, ['2026-01-07.head.json', '2026-01-07.body.gz']]]) }), full.rows, '目標不存在(ENOENT)之連結略過')
+            assert.deepStrictEqual(await rowsWith({ extra: new Map([[b26, ['2026-01-09.head.json']]]), errs: new Map([[path.join(b26, '2026-01-09.head.json'), 'ENOTDIR']]) }), full.rows, '目標路徑中段非資料夾(ENOTDIR)之連結略過')
+            let inBucket = { extra: new Map([[b26, ['2026-01-08.head.json']]]), errs: new Map([[path.join(b26, '2026-01-08.head.json'), 'ELOOP']]) }
+            await assert.rejects(withFsStandIn(inBucket, async () => runRead(a, ctx)), (err) => err.message === 'can not read data file: report[daily] unit[2026-01-08] code[ELOOP]')
+            assert.deepStrictEqual(await rowsWith(inBucket, { ...ctx, to: '2026-01-05' }), full.rows, '範圍外之無法判定之單位檔不列')
+            let f05 = filesOf(root, 'toyd', ['daily'], '2026', '2026-01-05')
+            assert.deepStrictEqual(await rowsWith({ links: new Set([path.resolve(f05.head)]), statErrs: new Map([[f05.head, 'EACCES']]) }), full.rows, '只有stat失敗而讀得到者照常讀取(交讀取判定)')
+            let atRoot = { extra: new Map([[rep, ['loop']]]), errs: new Map([[path.join(rep, 'loop'), 'EACCES']]) }
+            await assert.rejects(withFsStandIn(atRoot, async () => runRead(a, ctx)), (err) => err.message === 'can not read data folder: report[daily] code[EACCES]', '可能有分桶之報表: 根層之無法判定之他項可能為分桶夾')
+            let rootUnit = { extra: new Map([[rep, ['2026-01-08.head.json']]]), errs: new Map([[path.join(rep, '2026-01-08.head.json'), 'ELOOP']]) }
+            await assert.rejects(withFsStandIn(rootUnit, async () => runRead(a, ctx)), (err) => err.message === 'can not read data folder: report[daily] code[ELOOP]', '可能有分桶之報表: 根層之單位檔名而分桶不合者亦可能為分桶夾(名稱不足以判定)')
+            assert.deepStrictEqual(await rowsWith({ extra: new Map([[b26, ['notes.txt']]]), errs: new Map([[path.join(b26, 'notes.txt'), 'ELOOP']]) }), full.rows, '分桶夾內之非單位檔名不判定(略過)')
+            st1 = { data: genDaily('2025-11-03', '2026-01-20') }
+            st1.route = monthlyRoute(st1)
+            let m = makeMonthlyAdapter({ firstDay: '2025-11-03' })
+            let clock = createFakeTimers({ now: Date.parse('2026-01-21T12:00:00Z') })
+            await runSave([{ adapter: m, datasets: ['value'] }], settingsOf(root, { toym: s1.base }, { s: { timers: clock } }))
+            let mrep = path.resolve(root, 'toym', 'monthly')
+            let mctx = { root, from: null, to: null, dataset: 'value', codes: null }
+            let mfull = await runRead(m, mctx)
+            let mUnit = { extra: new Map([[mrep, ['2025-10.head.json']]]), errs: new Map([[path.join(mrep, '2025-10.head.json'), 'ELOOP']]) }
+            await assert.rejects(withFsStandIn(mUnit, async () => runRead(m, mctx)), (err) => err.message === 'can not read data file: report[monthly] unit[2025-10] code[ELOOP]', '無分桶之報表: 根層之單位檔以無法讀取reject')
+            assert.deepStrictEqual(await rowsWith(mUnit, { ...mctx, from: '2025-11-03' }, m), mfull.rows.filter((x) => x.day >= '2025-11-03'), '範圍外之根層無法判定之單位檔不列')
+            assert.deepStrictEqual(await rowsWith({ extra: new Map([[mrep, ['scratch', 'x.head.json']]]), errs: new Map([[path.join(mrep, 'scratch'), 'ELOOP'], [path.join(mrep, 'x.head.json'), 'EACCES']]) }, mctx, m), mfull.rows, '無分桶(未給bucketOf)之報表: 根層之無法判定之他項略過(不可能遮住單位, 不誤拒)')
+        })
+
+    })
+
 })

@@ -32,6 +32,15 @@
 | ⑬ | `runDownload` 遇 obtain 之 `{ kind: 'invalid' }` 回 `kind: 'invalid'`(原為 `obtainError`;主控裁示,外審 B#14);回 `{ kind: 'ok' }` 而本體非 Buffer 者回 `invalidBody`(原為 `ok`;與存檔同) | 是(比對下載失敗之 kind 者;依 kind 分派者須補 `invalid` 之分支) | 下載失敗只回 undefined、不看 kind,無須改;其月單位報表之「不送出」(起日晚於迄日等,obtain 回 invalid)於下載亦改報 `invalid` | 下載失敗之紀錄 `kind[…]` 由 `obtainError` 變 `invalid`(逐日不合格之月),無須改碼;測試未比對 kind | 同全史型(計數不符之年為 `invalid`) |
 | ⑭ | `runRead` 亦列只有本體之單位(鍵、分桶、範圍皆合者),重讀仍缺表頭即 reject `invalid data file: …`(原為靜默略過;主控裁示,外審 B#15);分桶夾內與單位檔同名之資料夾改為略過(原為 reject `can not read data file`) | 是(行為:原本少列而成功者改為 reject) | 讀取入口於該情形改為 reject(與壞檔同一訊息),無須改碼;其 README 若寫「壞檔即 reject」即已涵蓋 | 同左 | 同左 |
 
+## 第838項對使用端之影響(已存資料之單位而本輪回空之回報、讀取時以連結保存之單位)
+
+以本輪之包取代三個使用端複本之 `node_modules/w-dwdata-source` 後之完整測試(2026-12-03,各複本以其根為工作目錄;守門:複本內之模組解析到複本外即擋、非本機連線即擋,每個 worker 皆載入,違規 0):日報型 84/84、全史型 78/78、分頁型 83/83(取代前之基準同數皆綠).首版曾把 `outOfWindow` 亦納入縮減回報,日報型之「窗外而只缺表頭之月記 unavailable」案轉紅(83/84),判為本項之設計錯誤而改回(見 `rulebook_contract.md` SRC-UNIT-3),非使用端之預期改變.
+
+| # | 改變 | 破壞性 | 日報型 | 全史型 | 分頁型 |
+|---|---|---|---|---|---|
+| ⑮ | 已存資料之單位而空回應為 `transient` 者:replace 記 `shrunk`(nNew 0)、merge 記 `notInResponse`(舊鍵數),status 為 `anomaly`,不再只計 `nPending`(closed、notListed、unconfirmed 原已如此);`unit` 事件之縮減帶 `kind`(空回應之類別);已存資料之鍵數為 0 者 transient 照舊計 `nPending`;已存本體之 `keysOf` 不合者記 `invalidKeys`(原靜默當成 0 鍵);`outOfWindow` 不變(照舊 `unavailable`) | 行為(該情形之 status 由 upToDate/saved 變 anomaly,nPending 少 1) | 期交所當月已存而回空(transient)者改報 `shrunk`;測試無涉及之案,無須改 | 已以 `classifyEmpty` 依 `er.stored` 改回 `unconfirmed` 之權宜可留(底層亦已回報);權宜另使「只有端點不同之記號」於當月重寫記號,移除前須確認此差異,非必要 | 當年整年自來源消失由「只計 nPending、upToDate」改為 `notInResponse`(第831項需裁示1之B);其 README 之已知限制可刪;以其真實鉤子實測:舊 `upToDate`/nPending 1 → 新 `anomaly`/`notInResponse [['2026', 22]]` |
+| ⑯ | `runRead` 對符號連結與目錄連結以 `stat` 跟隨(目標為檔即單位檔、資料夾即分桶夾;目標不存在略過;無法判定者:單位檔交讀取判定〔讀不到以 `can not read data file` reject〕,根層他項於給了 `bucketOf` 之報表以 `can not read data folder` reject、未給者略過) | 行為(原本被略過之連結單位改為讀入;給了 `bucketOf` 之報表,其根層無法判定之連結由靜默略過改為 reject) | 年分桶夾為 junction 者 readData 由 0 列(存檔卻視為已存)改為照常讀取(以其真實鉤子實測 45 列,同原位);其回饋列可結案 | 同左(分桶為年) | 無分桶:報表夾內之連結單位檔照常讀取 |
+
 ## 自骨架遷移(第一個採用者之 `src/core/`)
 
 - 節制之選項名 `timeInterval` → `timeRequestGap`;各執行參數之預設改由來源以 `readRun(rd, defaults)` 給.
