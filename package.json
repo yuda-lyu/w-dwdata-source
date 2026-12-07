@@ -1,15 +1,16 @@
 {
   "name": "w-dwdata-source",
-  "version": "1.0.8",
+  "version": "1.0.9",
+  "description": "w-dwdata家族來源型套件之共用底層(請求、節制、存檔、補抓與同步)",
   "main": "dist/w-dwdata-source.umd.js",
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
-    "wsemi": "^1.9.106"
+    "wsemi": "^1.9.107"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.36"
+    "w-package-tools": "^1.1.37"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
@@ -25,7 +26,20 @@
     "download",
     "data",
     "source",
-    "nodejs"
+    "nodejs",
+    "adapter",
+    "retry",
+    "重試",
+    "Retry-After",
+    "throttle",
+    "節流",
+    "rate-limit",
+    "限速",
+    "resume",
+    "補抓",
+    "sync",
+    "定時同步",
+    "資料來源"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"
