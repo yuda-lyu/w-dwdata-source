@@ -1,16 +1,16 @@
 {
   "name": "w-dwdata-source",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "w-dwdata家族來源型套件之共用底層(請求、節制、存檔、補抓與同步)",
   "main": "dist/w-dwdata-source.umd.js",
   "engines": {
     "node": ">=18"
   },
   "dependencies": {
-    "wsemi": "^1.9.108"
+    "wsemi": "^1.9.109"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.39"
+    "w-package-tools": "^1.1.40"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
