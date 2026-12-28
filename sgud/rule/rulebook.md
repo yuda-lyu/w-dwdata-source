@@ -20,3 +20,4 @@
 ## 破壞性變更紀錄
 
 - 1.0.0(新建):由家族來源型套件之骨架(第一個採用者之 `src/core/`,未發布)移出並一般化.相對該骨架之不相容處見 `rulebook_users.md`〈自骨架遷移〉.
+- 晚於 1.0.23(ds1728;改前、改後與使用端之改法見 README〈Breaking changes〉):請求之 `method`、`headers`、`body` 無法照送者回 `invalidRequest`(SRC-REQ-9);`runDownload` 遇缺 `attempts` 之失敗回 `obtainError`(SRC-UNIT-11);`datasets`、`refetchDays` 之空洞拒收、設定之訊息指明該鍵(SRC-UNIT-12);一輪開始前停止者不執行該輪(SRC-SYNC-1);標頭名不分大小寫(SRC-REQ-12).

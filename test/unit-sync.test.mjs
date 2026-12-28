@@ -179,4 +179,65 @@ describe('unit-sync', function() {
         assert.throws(() => createSync(f, { timeSyncInterval: 1, label: 'a', onTrace: 5 }), /^Error: invalid s\.onTrace: must be a function$/)
     })
 
+    it('一輪開始前即停止者(syncRun之觀察回調內, 或run後隨即)不呼叫runRound; 其後再run照常執行', async function() {
+        let tick = () => new Promise((resolve) => setImmediate(resolve))
+        for (let how of ['syncRun', 'afterRun']) {
+            let clock = createFakeTimers()
+            let ev = []
+            let rounds = []
+            let stopIn = how === 'syncRun'
+            let sc = createSync(async (signal) => {
+                rounds.push(signal.stopped())
+                return { status: 'saved', kind: '' }
+            }, {
+                timeSyncInterval: 1000,
+                label: 'demo',
+                timers: clock,
+                onTrace: (e) => {
+                    ev.push(e.type)
+                    if (stopIn && e.type === 'syncRun') {
+                        sc.stop()
+                    }
+                },
+            })
+            sc.run()
+            if (how === 'afterRun') {
+                sc.stop()
+            }
+            await tick()
+            assert.deepStrictEqual(rounds, [], how)
+            assert.deepStrictEqual(ev, ['syncRun'], how)
+            assert.strictEqual(clock.pending(), 0)
+            stopIn = false
+            sc.run()
+            await waitUntil(() => ev.includes('syncDone'))
+            assert.deepStrictEqual(rounds, [false], '其後再run: 不視為上一輪未結束')
+            assert.deepStrictEqual(ev, ['syncRun', 'syncRun', 'syncDone'])
+            sc.stop()
+        }
+    })
+
+    it('選填之timers為null者視為未給; label與onTrace只讀一次', function() {
+        let sc = createSync(async () => ({}), { timeSyncInterval: 60000, label: 'demo', timers: null, onTrace: null })
+        sc.stop()
+        let reads = { label: 0, onTrace: 0 }
+        let s = { timeSyncInterval: 60000 }
+        Object.defineProperty(s, 'label', {
+            enumerable: true,
+            get: () => {
+                reads.label++
+                return reads.label === 1 ? 'demo' : 'my data/x'
+            }
+        })
+        Object.defineProperty(s, 'onTrace', {
+            enumerable: true,
+            get: () => {
+                reads.onTrace++
+                return reads.onTrace === 1 ? null : 5
+            }
+        })
+        createSync(async () => ({}), s).stop()
+        assert.deepStrictEqual(reads, { label: 1, onTrace: 1 })
+    })
+
 })

@@ -484,12 +484,17 @@ describe('api-units', function() {
             let a = daily()
             await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
             let ev = []
-            let n = 0
-            let signal = { stopped: () => ++n > 1, onStop: () => () => {}, onTrace: (e) => ev.push(e) } //進入該報表後即停
+            let stopped = false
+            let signal = { stopped: () => stopped, onStop: () => () => {}, onTrace: (e) => ev.push(e) }
             s1.reqs.length = 0
             let nCk = 0
             let b = defineAdapter({
                 ...Object.fromEntries(HOOKS.filter((k) => a[k] !== null && a[k] !== undefined).map((k) => [k, a[k]])),
+                listUnits: async (...x) => {
+                    let lu = await a.listUnits(...x)
+                    stopped = true //列出單位後即停(以事件觸發, 不依查詢停止之次數)
+                    return lu
+                },
                 checkStored: (...x) => {
                     nCk++
                     return a.checkStored(...x)

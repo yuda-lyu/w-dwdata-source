@@ -1,6 +1,6 @@
 import assert from 'assert'
 import { defineAdapter, fixedOffsetClock } from '../src/WDwdataSource.mjs'
-import { HOOKS } from '../src/adapter.mjs'
+import { HOOKS, hasBuckets } from '../src/adapter.mjs'
 import { makeDailyAdapter, makeMonthlyAdapter, makeYearlyAdapter, daysOf, monthsOf } from './tools/toyAdapters.mjs'
 import { checkAdapterContract } from './tools/adapterContract.mjs'
 
@@ -236,6 +236,28 @@ describe('unit-adapter', function() {
         assert.ok(checkAdapterContract(bad2, { bodies: [{ key: 'k', body }] }).some((s) => s.includes('unique strings')))
         let bad3 = defineAdapter({ ...base(), commit: 'merge', keysOf: (p) => p.map((x) => x.day), checkStored: (b) => ({ ok: true, parsed: JSON.parse(b.toString()) }), mergeBodies: (o, n) => ({ body: mb(n), changed: [] }) })
         assert.ok(checkAdapterContract(bad3, { merges: [{ key: 'k', oldBody: mb([{ day: 'x', v: 1 }]), newBody: mb([{ day: 'y', v: 1 }]) }] }).some((s) => s.includes('not the union')))
+    })
+
+    it('選填之鉤子為null者視為未給(用預設; 與createRequester一致); 必給者為null仍拒', function() {
+        let nulls = { bucketOf: null, isOpen: null, fmt: null, redirect: null, gateKeyOf: null, classifyStatus: null, mergeBodies: null }
+        let a = defineAdapter({ ...base(), ...nulls })
+        let b = defineAdapter(base())
+        assert.strictEqual(a.fmt, 'raw')
+        assert.strictEqual(a.redirect, 'none')
+        assert.strictEqual(a.gateKeyOf, null)
+        assert.strictEqual(a.classifyStatus, null)
+        assert.strictEqual(a.mergeBodies, null)
+        assert.strictEqual(a.isOpen({ key: 'x' }, {}), false)
+        assert.strictEqual(a.bucketOf('x'), null)
+        assert.strictEqual(hasBuckets(a), false, '視為無分桶, 不是給了恆回null之bucketOf')
+        assert.strictEqual(hasBuckets(b), false)
+        assert.strictEqual(hasBuckets(defineAdapter({ ...base(), bucketOf: () => null })), true)
+        rejects({ commit: 'merge', mergeBodies: null }, 'invalid def.mergeBodies: must be a function when def.commit is \'merge\'')
+        rejects({ keysOf: null }, 'invalid def.keysOf: must be a function')
+        rejects({ clock: null }, 'invalid def.clock: must be an object with functions dayOf and midnightOf')
+        rejects({ commit: null }, 'invalid def.commit: must be one of \'replace\', \'merge\'')
+        rejects({ gateKeyOf: 0 }, 'invalid def.gateKeyOf: must be a function')
+        rejects({ redirect: false }, 'invalid def.redirect: must be one of \'none\', \'sameOrigin\'')
     })
 
 })

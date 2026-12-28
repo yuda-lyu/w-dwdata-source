@@ -331,8 +331,11 @@ let readDayRange = (rd) => {
 let readRefetch = (rd) => {
     let got = null
     rd.strict('refetchDays', undefined, (v) => {
-        let c = Array.isArray(v) ? Array.from(v) : null
-        if (c === null || c.length > REFETCH_MAX) {
+        if (!Array.isArray(v) || v.length > REFETCH_MAX) { //先查元素數再複製
+            return false
+        }
+        let c = Array.from(v)
+        if (c.length > REFETCH_MAX) {
             return false
         }
         got = c

@@ -71,7 +71,7 @@ let isTimers = (t) => {
 
 
 /**
- * 取timers之快照(內部使用)：未給(undefined)為realTimers；給了須合格，否則拋'invalid <label>: must be an object with functions now, mono, sleep, timeout and cancel'。快照之base為時基之識別(真時鐘為'real'，其他為呼叫端注入之物件本身)，供節制器分開不同時基之狀態；已取之快照原樣回傳(不再包一層，使同一注入物於多次呼叫、各層之請求端共用同一份節制與冷卻)。
+ * 取timers之快照(內部使用)：未給(undefined或null)為realTimers；給了須合格，否則拋'invalid <label>: must be an object with functions now, mono, sleep, timeout and cancel'。快照之base為時基之識別(真時鐘為'real'，其他為呼叫端注入之物件本身)，供節制器分開不同時基之狀態；已取之快照原樣回傳(不再包一層，使同一注入物於多次呼叫、各層之請求端共用同一份節制與冷卻)。
  *
  * @function takeTimers
  * @param {*} t - 呼叫端給之timers(或本函數之回傳)
@@ -79,10 +79,10 @@ let isTimers = (t) => {
  * @returns {Object} 回傳凍結之 { base, now, mono, sleep, timeout, cancel }
  */
 let takeTimers = (t, label) => {
-    if (t === undefined || t === realTimers) {
+    if (t === undefined || t === null || t === realTimers) {
         return realTimers
     }
-    if (t !== null && typeof t === 'object' && snapshots().has(t)) {
+    if (typeof t === 'object' && snapshots().has(t)) {
         return t //已取之快照(含本套件他份副本所取者): 其base即原注入之物件
     }
     if (!isTimers(t)) {
@@ -162,12 +162,21 @@ let isStopped = (signal) => {
 }
 
 
-//onStopOf, 登記停止之回呼(signal無onStop者回傳null)
+//onStopOf, 登記停止之回呼; 回傳取消登記之函數(其拋錯忽略: 取消失敗不影響等待之結束), signal無onStop或登記失敗者回傳null
 let onStopOf = (signal, cb) => {
     try {
         if (signal && typeof signal.onStop === 'function') {
             let off = signal.onStop(cb)
-            return typeof off === 'function' ? off : null
+            return () => {
+                try {
+                    if (typeof off === 'function') {
+                        off()
+                    }
+                }
+                catch (err) {
+                    //取消登記之錯誤不影響等待
+                }
+            }
         }
     }
     catch (err) {
@@ -177,4 +186,4 @@ let onStopOf = (signal, cb) => {
 }
 
 
-export { realTimers, isTimers, takeTimers, waitFor, isStopped }
+export { realTimers, isTimers, takeTimers, waitFor, isStopped, onStopOf }

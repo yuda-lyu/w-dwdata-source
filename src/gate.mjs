@@ -1,4 +1,4 @@
-import { waitFor, isStopped } from './timers.mjs'
+import { waitFor, isStopped, onStopOf } from './timers.mjs'
 
 
 //gate, 請求之節制器(以鍵為單位; 設計報告X16): 同一行程內同鍵之任兩次送出(含重試)至少相隔「前後兩者之間隔之較大者」毫秒(起始到起始); 同鍵在途之請求數不超過上限(預設1, 即不重疊); 冷卻(停抓與Retry-After)記於節制器之blockedUntil, 行程內跨輪有效、到期解除
@@ -69,21 +69,13 @@ let waitRelease = (st, signal) => {
             resolve(false)
         }
         st.waiters.push(wake)
-        try {
-            if (signal && typeof signal.onStop === 'function') {
-                let f = signal.onStop(() => {
-                    if (done) {
-                        return
-                    }
-                    done = true
-                    resolve(true)
-                })
-                off = typeof f === 'function' ? f : null
+        off = onStopOf(signal, () => {
+            if (done) {
+                return
             }
-        }
-        catch (err) {
-            off = null
-        }
+            done = true
+            resolve(true)
+        })
     })
 }
 
@@ -102,7 +94,7 @@ let notify = (o, ms, reason) => {
 
 
 /**
- * 取得對某鍵送出一個請求之許可(內部使用)：依序(同鍵之並行呼叫依呼叫之次序)等待——①冷卻(來源或鍵之blockedUntil)：剩餘不超過maxWaitBlocked者等待，超過者不等、回傳blocked；②在途數低於上限；③距同鍵上次送出已過max(本次gap, 上次gap)毫秒。等待期間signal停止即回傳stopped。取得者須於回應收完(或失敗)後呼叫release一次。
+ * 取得對某鍵送出一個請求之許可(內部使用)：依序(同鍵之並行呼叫依呼叫之次序)等待——①冷卻(來源或鍵之blockedUntil)：剩餘不超過maxWaitBlocked者等待，超過者不等、回傳blocked；②在途數低於上限；③距同鍵上次送出已過max(本次gap, 上次gap)毫秒。等待期間(含排隊中，前面之呼叫者尚未取得許可者)signal停止即回傳stopped，不影響其他呼叫者之次序。取得者須於回應收完(或失敗)後呼叫release一次。
  *
  * @function acquire
  * @param {Object} timers - takeTimers之回傳
@@ -112,9 +104,22 @@ let notify = (o, ms, reason) => {
  * @returns {Promise} resolve回傳 { kind: 'ok', waited, release } 或 { kind: 'blocked', remaining, scope } 或 { kind: 'stopped' }
  */
 let acquire = (timers, key, source, o) => {
+    if (isStopped(o.signal)) {
+        return Promise.resolve({ kind: 'stopped' })
+    }
     let st = getState(timers.base, 'k', key)
     let ss = getState(timers.base, 's', source)
+    let turn = false //已輪到(其後之停止由各等待處理)
+    let quit = false //排隊中已停止(輪到時即讓過)
+    let off = null
     let p = st.chain.then(async () => {
+        turn = true
+        if (off) {
+            off()
+        }
+        if (quit) {
+            return { kind: 'stopped' }
+        }
         let waited = 0
         let t0 = timers.mono()
         while (true) {
@@ -171,7 +176,16 @@ let acquire = (timers, key, source, o) => {
         return { kind: 'ok', waited, release }
     })
     st.chain = p.then(() => {}, () => {})
-    return p
+    let pQuit = new Promise((resolve) => {
+        off = onStopOf(o.signal, () => {
+            if (turn) {
+                return
+            }
+            quit = true
+            resolve({ kind: 'stopped' })
+        })
+    })
+    return off === null ? p : Promise.race([p, pQuit])
 }
 
 

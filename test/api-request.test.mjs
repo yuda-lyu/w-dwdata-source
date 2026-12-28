@@ -404,6 +404,33 @@ describe('api-request', function() {
         assert.notStrictEqual(seen[1], 'Demo/1.0')
     })
 
+    it('標頭名不分大小寫: 呼叫者給accept者不併送預設值, 未給者補*/*; settings.userAgent取代呼叫者所給之同名者', async function() {
+        let seen = []
+        routes1['/hd'] = (rq) => {
+            seen.push([rq.headers.accept, rq.headers['user-agent'], rq.headers['x-a']])
+            return { body: {} }
+        }
+        let headerSets = [
+            { 'accept': 'application/json', 'x-a': '1' },
+            { 'ACCEPT': 'text/csv', 'x-a': '2' },
+            { 'Accept': 'text/plain', 'x-a': '3' },
+            { 'x-a': '4', 'user-agent': 'Given/1.0' },
+        ]
+        for (let headers of headerSets) {
+            await mk({ userAgent: 'Demo/1.0' }).rq.fetch({ method: 'GET', url: `${s1.base}hd`, headers }, okClassify)
+        }
+        assert.deepStrictEqual(seen, [
+            ['application/json', 'Demo/1.0', '1'],
+            ['text/csv', 'Demo/1.0', '2'],
+            ['text/plain', 'Demo/1.0', '3'],
+            ['*/*', 'Demo/1.0', '4'],
+        ])
+        seen.length = 0
+        await mk().rq.fetch({ method: 'GET', url: `${s1.base}hd`, headers: { 'user-agent': 'Given/1.0' } }, okClassify) //未設userAgent者照呼叫者所給
+        assert.deepStrictEqual(seen, [['*/*', 'Given/1.0', undefined]])
+        assert.deepStrictEqual(Object.keys(headerSets[3]), ['x-a', 'user-agent']) //不改呼叫者之物件
+    })
+
     it('不合之請求回傳invalidRequest(不送出); 工廠之設定不合即同步拋', async function() {
         let { rq } = mk()
         assert.strictEqual((await rq.fetch({ url: 'ftp://x/' }, okClassify)).kind, 'invalidRequest')
@@ -417,6 +444,175 @@ describe('api-request', function() {
         assert.throws(() => createRequester({ source: 'a', retry: { retryTimes: -1 } }), /^Error: invalid settings\.retry\.retryTimes/)
         assert.throws(() => createRequester({ source: 'a', timers: {} }), /^Error: invalid settings\.timers/)
         assert.throws(() => createRequester({ source: 'a', inflight: 0 }), /^Error: invalid settings\.inflight/)
+    })
+
+    it('請求之方法只收GET與POST(不分大小寫, 未給為GET); 本體只收POST之字串; 無法照送者回invalidRequest(code為欄位名)而不送出, 不改送另一個請求', async function() {
+        let seen = []
+        routes1['/m'] = (rq) => {
+            seen.push([rq.method, rq.body, rq.headers['x-a'] === undefined ? null : rq.headers['x-a']])
+            return { body: {} }
+        }
+        let { ev, rq } = mk()
+        let send = (over) => rq.fetch({ url: `${s1.base}m`, ...over }, okClassify)
+        let good = [
+            [{ method: 'post', body: 'a=1' }, ['POST', 'a=1', null]],
+            [{ method: 'POST', body: 'a=1', headers: { 'x-a': '1' } }, ['POST', 'a=1', '1']],
+            [{ method: 'POST' }, ['POST', '', null]],
+            [{ method: 'get' }, ['GET', '', null]],
+            [{ method: 'GET', body: '' }, ['GET', '', null]], //空字串無內容可失
+            [{}, ['GET', '', null]],
+            [{ method: null, headers: null, body: null }, ['GET', '', null]], //選填之null視為未給
+        ]
+        for (let [over, want] of good) {
+            seen.length = 0
+            let r = await send(over)
+            assert.strictEqual(r.kind, 'ok')
+            assert.deepStrictEqual(seen, [want])
+        }
+        seen.length = 0
+        ev.length = 0
+        let bads = [
+            ['method', { method: 'PUT', body: 'a' }], ['method', { method: 'HEAD' }], ['method', { method: 'POST ' }], ['method', { method: '' }], ['method', { method: 5 }],
+            ['headers', { headers: new Headers({ 'x-a': '1' }) }], ['headers', { headers: [['x-a', '1']] }], ['headers', { headers: 'x-a: 1' }],
+            ['body', { method: 'POST', body: Buffer.from('a') }], ['body', { method: 'POST', body: new URLSearchParams('a=1') }], ['body', { method: 'POST', body: { a: 1 } }], ['body', { method: 'POST', body: 0 }],
+            ['body', { method: 'GET', body: 'a=1' }], ['body', { body: 'a=1' }],
+        ]
+        for (let [code, over] of bads) {
+            let r = await send(over)
+            assert.deepStrictEqual(r, { kind: 'invalidRequest', httpStatus: null, code, attempts: 0, halted: false, haltScope: null, key: null, result: null, body: null })
+        }
+        assert.strictEqual(seen.length, 0, '不送出')
+        assert.strictEqual(ev.length, 0)
+    })
+
+    it('請求之各欄只讀一次, 檢測之值即送出之值: 讀取拋錯回invalidRequest(不reject); 重試之間改動請求物件不影響其後之送出', async function() {
+        let { rq } = mk()
+        let reads = {}
+        let vals = { method: 'POST', url: `${s1.base}once`, headers: { 'x-a': '1' }, body: 'a=1' }
+        let req = {}
+        for (let k of Object.keys(vals)) {
+            Object.defineProperty(req, k, {
+                enumerable: true,
+                get: () => {
+                    reads[k] = (reads[k] || 0) + 1
+                    return vals[k]
+                }
+            })
+        }
+        assert.strictEqual((await rq.fetch(req, okClassify)).kind, 'ok')
+        assert.deepStrictEqual(reads, { method: 1, url: 1, headers: 1, body: 1 })
+        for (let k of Object.keys(vals)) {
+            let bad = { ...vals }
+            Object.defineProperty(bad, k, {
+                enumerable: true,
+                get: () => {
+                    throw new Error('getter')
+                }
+            })
+            let r = await rq.fetch(bad, okClassify)
+            assert.strictEqual(r.kind, 'invalidRequest')
+            assert.strictEqual(r.code, 'request')
+        }
+
+        let seen = []
+        let mut = { method: 'POST', url: `${s1.base}r1`, headers: { 'x-a': '1' }, body: 'a=1' }
+        let route = (q) => {
+            seen.push([q.path, q.method, q.body, q.headers['x-a']])
+            mut.url = `${s1.base}r2`
+            mut.method = 'GET'
+            mut.headers['x-a'] = '2'
+            mut.body = 'a=2'
+            return seen.length < 2 ? { status: 500 } : { body: {} }
+        }
+        routes1['/r1'] = route
+        routes1['/r2'] = route
+        assert.strictEqual((await rq.fetch(mut, okClassify)).kind, 'ok')
+        assert.deepStrictEqual(seen, [['/r1', 'POST', 'a=1', '1'], ['/r1', 'POST', 'a=1', '1']])
+    })
+
+    it('settings.log之拋錯與非同步拒絕皆不影響請求之結果與重試, 不成為未處理之拒絕', async function() {
+        let got = []
+        let h = (err) => got.push(err && err.message)
+        process.on('unhandledRejection', h)
+        try {
+            let logs = [
+                () => {
+                    throw new Error('log')
+                },
+                async () => {
+                    throw new Error('log async')
+                },
+            ]
+            for (let log of logs) {
+                let n = 0
+                routes1['/log'] = () => {
+                    n++
+                    return n < 3 ? { status: 500 } : { body: { n } }
+                }
+                let msgs = []
+                let { ev, rq } = mk({
+                    log: (msg) => {
+                        msgs.push(msg)
+                        return log(msg)
+                    }
+                })
+                let r = await rq.fetch({ url: `${s1.base}log` }, okClassify)
+                assert.strictEqual(r.kind, 'ok')
+                assert.strictEqual(r.attempts, 3)
+                assert.deepStrictEqual(msgs, ['retry 1/3 after 1000ms, kind[httpError] status[500]', 'retry 2/3 after 3000ms, kind[httpError] status[500]'])
+                assert.strictEqual(ev.filter((e) => e.type === 'retry').length, 2)
+            }
+            await new Promise((resolve) => setImmediate(resolve))
+            await new Promise((resolve) => setImmediate(resolve))
+        }
+        finally {
+            process.off('unhandledRejection', h)
+        }
+        assert.deepStrictEqual(got, [])
+    })
+
+    it('選填之設定為null者視為未給(用預設)', async function() {
+        let keys = ['timers', 'userAgent', 'timeRequest', 'maxBodyBytes', 'redirect', 'gateKeyOf', 'classifyStatus', 'retry', 'timeRequestGap', 'inflight', 'timeHaltCooldown', 'onTrace', 'log']
+        let rq0 = createRequester({ source: 'demo', ...Object.fromEntries(keys.map((k) => [k, null])) })
+        assert.strictEqual((await rq0.fetch({ url: `${s1.base}a` }, okClassify)).kind, 'ok')
+
+        //預設之值: 逾時30000, 重試3次(1000起每次3倍), 停抓冷卻600000, 不跟隨轉址
+        routes1['/e'] = () => ({ status: 500 })
+        let a = mk({ timeRequest: null, retry: null })
+        assert.strictEqual((await a.rq.fetch({ url: `${s1.base}e` }, okClassify)).attempts, 4)
+        assert.deepStrictEqual(a.clock.delays, [30000, 1000, 30000, 3000, 30000, 9000, 30000])
+        let b = mk({ retry: { retryTimes: null, timeRetry: null, timeRetryMax: null } })
+        assert.strictEqual((await b.rq.fetch({ url: `${s1.base}e` }, okClassify)).attempts, 4)
+        assert.deepStrictEqual(b.ev.filter((e) => e.type === 'retry').map((e) => e.ms), [1000, 3000, 9000])
+        routes1['/302'] = () => ({ status: 302, headers: { Location: '/a' } })
+        let c = mk({ redirect: null, timeHaltCooldown: null, retry: { retryTimes: 0 } })
+        let r = await c.rq.fetch({ url: `${s1.base}302` }, okClassify)
+        assert.strictEqual(r.code, 'redirect')
+        assert.strictEqual(r.halted, true)
+        c.clock.advance(539999)
+        assert.strictEqual((await c.rq.fetch({ url: `${s1.base}a` }, okClassify)).kind, 'notRequested', '餘60001毫秒, 逾可等之上限')
+        c.clock.advance(1)
+        assert.strictEqual((await c.rq.fetch({ url: `${s1.base}a` }, okClassify)).kind, 'ok', '餘60000毫秒, 等待後送出')
+        assert.throws(() => createRequester({ source: null }), /^Error: invalid settings\.source: must be/) //必給者不適用
+    })
+
+    it('於gate事件之觀察回調內停止者不再送出(attempts為0), 並釋出在途之名額', async function() {
+        let stopped = false
+        let clock = createFakeTimers()
+        let adv = traceAdvance(clock)
+        let onTrace = (e) => {
+            if (e.type === 'gate') {
+                stopped = true
+            }
+            return adv(e)
+        }
+        let rq = createRequester({ source: 'demo', timers: clock, timeRequestGap: 1000, onTrace })
+        assert.strictEqual((await rq.fetch({ url: `${s1.base}a` }, okClassify)).kind, 'ok')
+        let r = await rq.fetch({ url: `${s1.base}b` }, okClassify, { stopped: () => stopped })
+        assert.strictEqual(r.kind, 'stopped')
+        assert.strictEqual(r.attempts, 0)
+        assert.deepStrictEqual(s1.reqs.map((q) => q.path), ['/a'])
+        assert.strictEqual((await rq.fetch({ url: `${s1.base}c` }, okClassify)).kind, 'ok')
     })
 
 })

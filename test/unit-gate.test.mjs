@@ -1,6 +1,6 @@
 import assert from 'assert'
 import { acquire, block } from '../src/gate.mjs'
-import { takeTimers, realTimers } from '../src/timers.mjs'
+import { takeTimers, realTimers, waitFor } from '../src/timers.mjs'
 import { resetGates } from './tools/resetGates.mjs'
 import { createFakeTimers, waitUntil } from './tools/fakeTimers.mjs'
 
@@ -164,6 +164,185 @@ describe('unit-gate', function() {
         let r = await acquire(t, 'h1', 's', { gap: 0, limit: 1, maxWaitBlocked: 0, signal: null })
         assert.strictEqual(r.kind, 'ok')
         r.release()
+    })
+
+    //signalOf, 停止訊號: has為所具之函數('stopped'、'onStop'); count為未取消之登記數; offThrows為取消登記時拋錯
+    let signalOf = (has, offThrows = false) => {
+        let on = false
+        let cbs = new Set()
+        let signal = {}
+        if (has.includes('stopped')) {
+            signal.stopped = () => on
+        }
+        if (has.includes('onStop')) {
+            signal.onStop = (cb) => {
+                cbs.add(cb)
+                return () => {
+                    cbs.delete(cb)
+                    if (offThrows) {
+                        throw new Error('off')
+                    }
+                }
+            }
+        }
+        return {
+            signal,
+            count: () => cbs.size,
+            stop: () => {
+                on = true
+                for (let cb of [...cbs]) {
+                    cb()
+                }
+            },
+        }
+    }
+    let tick = () => new Promise((resolve) => setImmediate(resolve))
+
+    it('排隊中(前面之呼叫者尚未取得許可)停止者立即返回stopped, 不待輪到; 其後之呼叫者依序取得, 名額不外流', async function() {
+        for (let has of [['stopped', 'onStop'], ['onStop']]) {
+            resetGates()
+            let { t, onWait } = mk()
+            let o = (signal = null) => ({ gap: 0, limit: 1, maxWaitBlocked: 60000, signal, onWait })
+            let a = await acquire(t, 'h1', 's', o())
+            let pb = acquire(t, 'h1', 's', o()) //無停止訊號者先排
+            let sg = signalOf(has)
+            let got = null
+            let pc = acquire(t, 'h1', 's', o(sg.signal)).then((r) => {
+                got = r
+            })
+            let pd = acquire(t, 'h1', 's', o())
+            await tick()
+            assert.strictEqual(got, null)
+            sg.stop()
+            await tick()
+            assert.deepStrictEqual(got, { kind: 'stopped' }, `${has}: 停止時即返回`)
+            await pc
+            a.release()
+            let b = await pb
+            assert.strictEqual(b.kind, 'ok')
+            b.release()
+            let d = await pd
+            assert.strictEqual(d.kind, 'ok')
+            d.release()
+            assert.strictEqual(sg.count(), 0, '登記已取消')
+        }
+    })
+
+    it('呼叫時已停止者立即返回stopped, 不排隊(訊號無onStop者亦然)', async function() {
+        let { t, onWait } = mk()
+        let o = (signal = null) => ({ gap: 0, limit: 1, maxWaitBlocked: 60000, signal, onWait })
+        let a = await acquire(t, 'h1', 's', o())
+        let pb = acquire(t, 'h1', 's', o())
+        let sg = signalOf(['stopped'])
+        sg.stop()
+        let got = null
+        acquire(t, 'h1', 's', o(sg.signal)).then((r) => {
+            got = r
+        })
+        await tick()
+        assert.deepStrictEqual(got, { kind: 'stopped' })
+        a.release()
+        ;(await pb).release()
+    })
+
+    it('排隊後輪到而未停止者照常取得; 排隊時之登記於輪到時取消, 其後之停止不使已取得之名額外流', async function() {
+        let { clock, t } = mk()
+        let cbs = []
+        let signal = {
+            onStop: (cb) => {
+                cbs.push(cb) //不提供取消登記之函數
+            }
+        }
+        let o = (s, onWait) => ({ gap: 1000, limit: 1, maxWaitBlocked: 60000, signal: s, onWait })
+        ;(await acquire(t, 'h1', 's', o(null))).release()
+        let waits = 0
+        let p = acquire(t, 'h1', 's', o(signal, () => {
+            waits++
+        }))
+        await waitUntil(() => waits === 1)
+        cbs[0]() //排隊時所登記者: 已輪到, 不再生效(等待中之停止由其後之登記處理)
+        await tick()
+        clock.advance(1000)
+        let r = await p
+        assert.strictEqual(r.kind, 'ok')
+        r.release()
+
+        let sg = signalOf(['stopped', 'onStop'])
+        let r2 = await acquire(t, 'h2', 's', o(sg.signal))
+        assert.strictEqual(r2.kind, 'ok')
+        assert.strictEqual(sg.count(), 0)
+        r2.release()
+    })
+
+    it('已輪到而等待在途者結束期間停止者立即返回stopped, 不待釋放; 其後之呼叫者於釋放後照常取得', async function() {
+        for (let has of [['stopped', 'onStop'], ['onStop']]) {
+            resetGates()
+            let { t, onWait } = mk()
+            let o = (signal = null) => ({ gap: 0, limit: 1, maxWaitBlocked: 60000, signal, onWait })
+            let a = await acquire(t, 'h1', 's', o())
+            let sg = signalOf(has)
+            let got = null
+            acquire(t, 'h1', 's', o(sg.signal)).then((r) => {
+                got = r
+            })
+            await tick() //前無排隊者: 已輪到, 等待a結束
+            assert.strictEqual(got, null)
+            sg.stop()
+            await tick()
+            assert.deepStrictEqual(got, { kind: 'stopped' }, `${has}: a未釋放即返回`)
+            let pc = acquire(t, 'h1', 's', o())
+            a.release()
+            let c = await pc
+            assert.strictEqual(c.kind, 'ok')
+            c.release()
+        }
+    })
+
+    it('登記停止時拋錯而其後仍通知停止者, 輪到時回stopped, 不取得許可', async function() {
+        let { t, onWait } = mk()
+        let o = (signal = null) => ({ gap: 0, limit: 1, maxWaitBlocked: 60000, signal, onWait })
+        let cbs = []
+        let signal = {
+            onStop: (cb) => {
+                cbs.push(cb)
+                throw new Error('onStop')
+            }
+        }
+        let a = await acquire(t, 'h1', 's', o())
+        let pb = acquire(t, 'h1', 's', o())
+        let pc = acquire(t, 'h1', 's', o(signal))
+        await tick()
+        assert.strictEqual(cbs.length, 1)
+        cbs[0]()
+        a.release()
+        ;(await pb).release()
+        assert.deepStrictEqual(await pc, { kind: 'stopped' })
+        let d = await acquire(t, 'h1', 's', o())
+        assert.strictEqual(d.kind, 'ok', '名額未被佔用')
+        d.release()
+    })
+
+    it('取消登記之函數拋錯者不影響等待之結束(間隔、在途上限、排隊)', async function() {
+        let { clock, t } = mk()
+        let sg = signalOf(['stopped', 'onStop'], true)
+        assert.strictEqual(await waitFor(t, 0, sg.signal), false)
+        let p = waitFor(t, 500, sg.signal)
+        clock.advance(500)
+        assert.strictEqual(await p, false)
+        let o = (signal = null) => ({ gap: 0, limit: 1, maxWaitBlocked: 60000, signal })
+        let a = await acquire(t, 'h1', 's', o())
+        let pb = acquire(t, 'h1', 's', o(sg.signal))
+        await tick()
+        a.release()
+        let b = await pb
+        assert.strictEqual(b.kind, 'ok')
+        b.release()
+    })
+
+    it('takeTimers: null視為未給(真時鐘)', function() {
+        assert.strictEqual(takeTimers(null, 't'), realTimers)
+        assert.strictEqual(takeTimers(undefined, 't'), realTimers)
+        assert.throws(() => takeTimers(0, 't'), /^Error: invalid t: must be an object with functions now, mono, sleep, timeout and cancel$/)
     })
 
 })

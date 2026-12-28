@@ -5,7 +5,7 @@ import { takeTimers } from './timers.mjs'
 import { RE_ID } from './request.mjs'
 
 
-//sync, 定時同步之任務: run先排好下一輪之計時器再立即執行一輪; 某輪未結束時到點之下一輪略過(不重入); 某輪失敗只印出(固定詞彙加錯誤之種類與代碼, 不含訊息原文); stop取消計時器並使進行中之輪於下一個單位前停止送出請求(重試等待中亦立即結束), stop後不再呼叫觀察回調(dspec〈計時器相關函數之觀察回調與測試〉§2); 計時器經注入之timers(設計報告X15)
+//sync, 定時同步之任務: run先排好下一輪之計時器再立即執行一輪; 某輪未結束時到點之下一輪略過(不重入); 某輪失敗只印出(固定詞彙加錯誤之種類與代碼, 不含訊息原文); stop取消計時器並使進行中之輪於下一個單位前停止送出請求(重試等待中亦立即結束), 一輪開始前(syncRun之回調內, 或run後隨即)即stop者不執行該輪; stop後不再呼叫觀察回調(dspec〈計時器相關函數之觀察回調與測試〉§2); 計時器經注入之timers(設計報告X15)
 
 
 /**
@@ -39,11 +39,14 @@ let createSync = (runRound, s) => {
     if (!Number.isSafeInteger(interval) || interval < 1 || interval > 2147483647) {
         throw new Error('invalid s.timeSyncInterval: must be an integer from 1 to 2147483647')
     }
-    if (typeof s.label !== 'string' || !RE_ID.test(s.label)) {
+    let label = s.label
+    if (typeof label !== 'string' || !RE_ID.test(label)) {
         throw new Error('invalid s.label: must be a string of 1 to 32 characters among letters, digits, \'.\', \'-\' and \'_\'')
     }
-    let label = s.label
-    let onTrace = s.onTrace === undefined || s.onTrace === null ? null : s.onTrace
+    let onTrace = s.onTrace
+    if (onTrace === undefined) {
+        onTrace = null
+    }
     if (onTrace !== null && typeof onTrace !== 'function') {
         throw new Error('invalid s.onTrace: must be a function')
     }
@@ -105,7 +108,7 @@ let createSync = (runRound, s) => {
             onTrace: guardOf(g),
         })
         Promise.resolve()
-            .then(() => runRound(signal))
+            .then(() => (g === gen ? runRound(signal) : undefined)) //開始前已停止者不執行
             .then((res) => {
                 if (trace) {
                     let st = isPlainObj(res) && typeof res.status === 'string' ? res.status : ''
