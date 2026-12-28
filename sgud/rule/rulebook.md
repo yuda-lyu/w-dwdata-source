@@ -21,3 +21,4 @@
 
 - 1.0.0(新建):由家族來源型套件之骨架(第一個採用者之 `src/core/`,未發布)移出並一般化.相對該骨架之不相容處見 `rulebook_users.md`〈自骨架遷移〉.
 - 晚於 1.0.23(ds1728;改前、改後與使用端之改法見 README〈Breaking changes〉):請求之 `method`、`headers`、`body` 無法照送者回 `invalidRequest`(SRC-REQ-9);`runDownload` 遇缺 `attempts` 之失敗回 `obtainError`(SRC-UNIT-11);`datasets`、`refetchDays` 之空洞拒收、設定之訊息指明該鍵(SRC-UNIT-12);一輪開始前停止者不執行該輪(SRC-SYNC-1);標頭名不分大小寫(SRC-REQ-12).
+- 晚於 1.0.24(dw1798;改前、改後與使用端之改法見 README〈Breaking changes〉,各使用端之跟改見 `rulebook_users.md`〈晚於 1.0.24 之影響〉):已存之檔不合格而來源回無資料者一律記 `unrepaired`(SRC-UNIT-2、-3、-6);補回表頭而有舊鍵缺席之單位其後各輪仍重取並回報(SRC-UNIT-14);`syncDone` 之回調內 `run()` 與停止後再 `run()` 之語意(SRC-SYNC-1);`attempt` 之回調內停止者不送出(SRC-REQ-7);資料根目錄拒絕純空白與純空白之路徑段(SRC-UNIT-12、SRC-OPT-6);`onTrace` 不是函數者警告(SRC-OPT-4);冷卻中而未送出之紀錄同鍵至多一列(SRC-UNIT-10).新增之選項:`settings.exact`、`endpointExact`(SRC-OPT-5、SRC-UNIT-12).

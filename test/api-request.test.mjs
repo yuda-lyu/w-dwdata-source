@@ -596,10 +596,11 @@ describe('api-request', function() {
         assert.throws(() => createRequester({ source: null }), /^Error: invalid settings\.source: must be/) //必給者不適用
     })
 
-    it('於gate事件之觀察回調內停止者不再送出(attempts為0), 並釋出在途之名額', async function() {
+    it('於gate事件之觀察回調內停止者不再送出(attempts為0, 亦不發出attempt事件), 並釋出在途之名額', async function() {
         let stopped = false
         let clock = createFakeTimers()
-        let adv = traceAdvance(clock)
+        let ev = []
+        let adv = traceAdvance(clock, ev)
         let onTrace = (e) => {
             if (e.type === 'gate') {
                 stopped = true
@@ -608,11 +609,70 @@ describe('api-request', function() {
         }
         let rq = createRequester({ source: 'demo', timers: clock, timeRequestGap: 1000, onTrace })
         assert.strictEqual((await rq.fetch({ url: `${s1.base}a` }, okClassify)).kind, 'ok')
+        ev.length = 0
         let r = await rq.fetch({ url: `${s1.base}b` }, okClassify, { stopped: () => stopped })
         assert.strictEqual(r.kind, 'stopped')
         assert.strictEqual(r.attempts, 0)
+        assert.ok(ev.some((e) => e.type === 'gate'), '前提: 停止發生於gate事件')
+        assert.deepStrictEqual(ev.filter((e) => e.type === 'attempt'), [], '未送出者不發出attempt')
         assert.deepStrictEqual(s1.reqs.map((q) => q.path), ['/a'])
         assert.strictEqual((await rq.fetch({ url: `${s1.base}c` }, okClassify)).kind, 'ok')
+    })
+
+    it('於attempt事件之觀察回調內停止者該次不送出, 結果與送出前已停止者相同(不計入attempts), 並釋出在途之名額; 重試之第2次亦然', async function() {
+        //規格: SRC-REQ-7
+        let clock = createFakeTimers()
+        let ev = []
+        let adv = traceAdvance(clock, ev)
+        let stopAt = 1
+        let stopped = false
+        let onTrace = (e) => {
+            if (e.type === 'attempt' && e.n === stopAt) {
+                stopped = true
+            }
+            return adv(e)
+        }
+        let rq = createRequester({ source: 'demo', timers: clock, retry: { retryTimes: 3, timeRetry: 1000, timeRetryMax: 60000 }, onTrace })
+        let r1 = await rq.fetch({ url: `${s1.base}a` }, okClassify, { stopped: () => stopped })
+        let r0 = await rq.fetch({ url: `${s1.base}a` }, okClassify, { stopped: () => true })
+        assert.deepStrictEqual(r1, r0, '與送出前已停止者之結果相同')
+        assert.deepStrictEqual([r1.kind, r1.attempts, s1.reqs.length], ['stopped', 0, 0])
+        assert.deepStrictEqual({ ...ev.filter((e) => e.type === 'done')[0] }, { type: 'done', kind: 'stopped', attempts: 0 })
+        routes1['/b'] = () => ({ status: 500 })
+        stopped = false
+        stopAt = 2
+        let r2 = await rq.fetch({ url: `${s1.base}b` }, okClassify, { stopped: () => stopped })
+        assert.deepStrictEqual([r2.kind, r2.attempts, r2.httpStatus, s1.reqs.length], ['stopped', 1, 500, 1], '只計已送出之1次')
+        stopAt = 0
+        assert.strictEqual((await rq.fetch({ url: `${s1.base}c` }, okClassify)).kind, 'ok', '名額已釋出')
+    })
+
+    it('timeRetry為0者各次重試之等待恆為0(重試次數很大時亦不為NaN)', async function() {
+        //規格: SRC-REQ-3; 3^(n-1)於第648次起溢位為Infinity
+        let clock = createFakeTimers()
+        routes1['/z'] = () => ({ status: 500 })
+        let ms = new Set()
+        let n = 0
+        let onTrace = (e) => {
+            if (e.type === 'retry') {
+                n++
+                ms.add(String(e.ms))
+                queueMicrotask(() => clock.advance(1))
+            }
+        }
+        let rq = createRequester({ source: 'demo', timers: clock, retry: { retryTimes: 2147483647, timeRetry: 0, timeRetryMax: 60000 }, onTrace })
+        let r = await rq.fetch({ url: `${s1.base}z` }, okClassify, { stopped: () => n >= 660 })
+        assert.deepStrictEqual([r.kind, n, [...ms]], ['stopped', 660, ['0']])
+    })
+
+    it('來源端可將回應判為不重試、不計入停抓: classify回不帶retry與halt之分類者只送一次, 同鍵之其後請求照送', async function() {
+        //規格: SRC-REQ-2(守既有行為; 如使用者所給之筆數上限不足, 重試亦得相同之回應)
+        for (let kind of ['badRequest', 'unknownFormat', 'invalidResponse']) {
+            let c = mk()
+            let r = await c.rq.fetch({ url: `${s1.base}a` }, () => ({ kind, code: 'limit' }))
+            assert.deepStrictEqual([r.kind, r.code, r.attempts, r.halted], [kind, 'limit', 1, false])
+            assert.strictEqual((await c.rq.fetch({ url: `${s1.base}b` }, okClassify)).kind, 'ok', kind)
+        }
     })
 
 })

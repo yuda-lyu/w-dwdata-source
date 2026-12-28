@@ -1,6 +1,6 @@
 {
   "name": "w-dwdata-source",
-  "version": "1.0.24",
+  "version": "1.0.25",
   "description": "w-dwdata家族來源型套件之共用底層(請求、節制、存檔、補抓與同步)",
   "main": "dist/w-dwdata-source.umd.js",
   "engines": {

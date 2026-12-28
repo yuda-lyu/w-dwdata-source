@@ -115,7 +115,7 @@ describe('api-unitsAdopter', function() {
             assert.deepStrictEqual(r.unavailable, [])
         })
 
-        it('只有本體(表頭遺失): 本體可解析者為基準(回空不覆蓋, shrunk); 無法解壓者記unrepaired', async function() {
+        it('只有本體(表頭遺失)而來源回空: 本體可否解析皆記unrepaired、原檔不動、不記shrunk', async function() {
             let root = rootOf('r8c')
             let a = daily()
             await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
@@ -128,8 +128,8 @@ describe('api-unitsAdopter', function() {
             st1.over['2026-01-02'] = { body: { empty: 'unconfirmed' } }
             st1.over['2026-01-05'] = { body: { empty: 'unconfirmed' } }
             let r = await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
-            assert.deepStrictEqual(r.shrunk.map((x) => [x.unit, x.nOld, x.nNew]), [['2026-01-02', 3, 0]])
-            assert.deepStrictEqual(r.failed.map((x) => [x.unit, x.kind]), [['2026-01-05', 'unrepaired']])
+            assert.deepStrictEqual(r.shrunk, [], 'shrunk只用於合格之已存單位')
+            assert.deepStrictEqual(r.failed.map((x) => [x.unit, x.kind]), [['2026-01-02', 'unrepaired'], ['2026-01-05', 'unrepaired']])
             assert.ok(fs.readFileSync(f.body).equals(body))
             assert.ok(!fs.existsSync(f.head) && !fs.existsSync(g.head))
             assert.strictEqual(fs.readFileSync(g.body, 'utf8'), 'not gzip')
@@ -822,22 +822,23 @@ describe('api-unitsAdopter', function() {
             assert.deepStrictEqual(r.shrunk.map((x) => [x.unit, x.nOld, x.nLost]), [['2026-01-05', 3, 3]], '他類(unconfirmed)之已存資料照舊記shrunk')
         })
 
-        it('可作基準之壞檔(只有本體)之已存資料而回空為transient、合格資料而回空為closed者亦回報縮減; 兩者之檔皆未被重寫', async function() {
-            //規格: 已存資料(含可作基準之壞檔)而回空為closed、notListed、unconfirmed、transient者不寫、不動原檔、回報縮減(外審T1之G1、G5、G6)
+        it('合格之已存資料而回空為closed者回報縮減, 可解析之壞檔(只有本體)而回空為transient者記unrepaired; 兩者之檔皆未被重寫', async function() {
+            //規格: 回空為closed、notListed、unconfirmed、transient者不寫、不動原檔; 合格之已存資料回報縮減, 不合格之已存檔(本體可否解析不論)記unrepaired(SRC-UNIT-3、-6)
             let root = rootOf('e838-guard')
             let a = makeDailyAdapter({ days: ['2025-12-30', '2025-12-31'] })
             await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }))
             let f30 = filesOf(root, 'toyd', ['daily'], '2025', '2025-12-30')
             let f31 = filesOf(root, 'toyd', ['daily'], '2025', '2025-12-31')
-            fs.rmSync(f31.head) //只有本體(可解析, 作為依鍵提交之基準)
+            fs.rmSync(f31.head) //只有本體(可解析)
             let ids = idsOf([f30.head, f30.body, f31.body])
             let b31 = fs.readFileSync(f31.body)
             st1.over = { '2025-12-30': { body: { empty: 'closed' } }, '2025-12-31': { body: { empty: 'transient' } } }
             let ev = []
             let r = await runSave([{ adapter: a, datasets: ['rows'] }], settingsOf(root, { toyd: s1.base }, { s: { refetchDays: ['2025-12-30', '2025-12-31'] }, opt: { onTrace: (e) => ev.push(e) } }))
-            assert.deepStrictEqual(r.shrunk.map((x) => [x.unit, x.nOld, x.nNew, x.nLost]), [['2025-12-30', 3, 0, 3], ['2025-12-31', 3, 0, 3]])
-            assert.deepStrictEqual([r.status, r.nPending, r.nMarked, r.failed], ['anomaly', 0, 0, []])
-            assert.deepStrictEqual([unitEvs(ev, '2025-12-30'), unitEvs(ev, '2025-12-31')], [[['shrunk', 'closed']], [['shrunk', 'transient']]])
+            assert.deepStrictEqual(r.shrunk.map((x) => [x.unit, x.nOld, x.nNew, x.nLost]), [['2025-12-30', 3, 0, 3]])
+            assert.deepStrictEqual(r.failed.map((x) => [x.unit, x.kind]), [['2025-12-31', 'unrepaired']])
+            assert.deepStrictEqual([r.status, r.nPending, r.nMarked], ['failed', 0, 0])
+            assert.deepStrictEqual([unitEvs(ev, '2025-12-30'), unitEvs(ev, '2025-12-31')], [[['shrunk', 'closed']], [['failed', 'unrepaired']]])
             assert.deepStrictEqual(idsOf([f30.head, f30.body, f31.body]), ids, '兩單位之檔皆未被重寫(記號不覆寫資料)')
             assert.ok(fs.readFileSync(f31.body).equals(b31) && !fs.existsSync(f31.head), '只有本體者維持原狀(不補表頭)')
         })

@@ -43,7 +43,7 @@ let RE_FN = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/
 
 
 /**
- * 入口之讀取函數：以wsemi之getOptReader建立，keys之各鍵於入口預讀為快照(V11)，警告之前綴為'<pkg> <fn>'。pkg、fn為程式常數，不合即同步拋。
+ * 入口之讀取函數：以wsemi之getOptReader建立，keys之各鍵於入口預讀為快照(V11)，警告之前綴為'<pkg> <fn>'。debug與funLog不論在keys之何處，皆晚於其他鍵讀取(funLog只在debug為true時讀取)。pkg、fn為程式常數，不合即同步拋。
  *
  * @function readerOf
  * @param {String} pkg - 套件名(如'w-dwdata-demo')
@@ -62,7 +62,8 @@ let readerOf = (pkg, fn, opt, keys) => {
     if (!Array.isArray(keys)) {
         throw new Error('invalid keys: must be an array of strings')
     }
-    return getOptReader(`${pkg} ${fn}`, opt, { keys })
+    let ks = Array.from(keys).filter((k) => k !== 'debug' && k !== 'funLog') //此二鍵由getOptReader於預讀各鍵之後才讀(V11: 晚於全部業務鍵)
+    return getOptReader(`${pkg} ${fn}`, opt, { keys: ks })
 }
 
 
@@ -107,7 +108,7 @@ let isIntIn = (v, min, max) => {
 
 
 /**
- * 讀取執行參數(無效改用預設，不拋；opt.debug為true時警告)。defaults為來源所給之預設(工廠類之設定，不合即同步拋)：timeRequestGap、timeRequest、timeGrace、userAgent(null為不送)必給；timeSyncInterval給了(同步之入口)才讀opt.timeSyncInterval。retryTimes(3)、timeRetry(1000)、timeRetryMax(60000)、netFailTimes(3)、useShowLog(false)之預設為底層所定。onTrace取快照之原值，非函數視為未給。
+ * 讀取執行參數(無效改用預設，不拋；opt.debug為true時警告)。defaults為來源所給之預設(工廠類之設定，不合即同步拋)：timeRequestGap、timeRequest、timeGrace、userAgent(null為不送)必給；timeSyncInterval給了(同步之入口)才讀opt.timeSyncInterval。retryTimes(3)、timeRetry(1000)、timeRetryMax(60000)、netFailTimes(3)、useShowLog(false)之預設為底層所定。onTrace給了而不是函數者視為未給(同其他鍵，opt.debug為true時警告)。
  * 範圍：timeRequest為1~300000毫秒；retryTimes、timeRetry、timeRetryMax、timeRequestGap、timeSyncInterval至多2147483647(毫秒或次)；timeGrace為非負安全整數之毫秒(0~9007199254740991，約28.5萬年；不是計時器之延遲，只與時刻相加比較，故不受計時器之上限)，超出範圍者改用預設。
  *
  * @function readRun
@@ -143,8 +144,7 @@ let readRun = (rd, defaults) => {
     let netFailTimes = rd.int('netFailTimes', 3, { use: 'count' }, 'a non-negative integer')
     let timeGrace = rd.int('timeGrace', dGrace, { use: 'safe', min: 0 }, 'a non-negative integer') //不是計時器之延遲(只與時刻相加比較): 依dspec §3.2 N2之範圍子型與K6以非負安全整數讀取, 不受計時器上限(約24.8日)所限
     let timeSyncInterval = hasSync ? rd.int('timeSyncInterval', dSync, { use: 'timer', min: 1 }, 'a positive integer') : null
-    let f = rd.read('onTrace')
-    let onTrace = typeof f === 'function' ? f : null
+    let onTrace = rd('onTrace', null, (v) => typeof v === 'function', 'a function', 'null')
     return Object.freeze({ userAgent, useShowLog, retryTimes, timeRetry, timeRetryMax, timeRequest, timeRequestGap, netFailTimes, timeGrace, timeSyncInterval, onTrace, debug: rd.debug, funLog: rd.funLog })
 }
 
@@ -159,12 +159,15 @@ let RE_ENDPOINT_HEAD = /^https?:\/\/[^/]/i
 
 /**
  * 將網址轉為使用之值：須為字串、以http://或https://接主機起首、不含空白、控制字元、反斜線、'?'、'#'、不含帳密且可解析；使用之值取自解析結果(來源加路徑，路徑補結尾之'/')，使檢查之值即使用之值。不合者回傳null。
+ * settings.exact為true者不補結尾之'/'，有無皆照所給(供網址本身即為整個請求位址、其後只接查詢字串之來源)；只有主機而無路徑者依網址之定義其路徑為'/'。
  *
  * @function toEndpoint
  * @param {*} v - 網址
+ * @param {Object} [settings] - 設定(程式常數；非一般物件或exact不為true者照預設)
+ * @param {Boolean} [settings.exact=false] - 是否照所給使用而不補結尾之'/'
  * @returns {String|null} 回傳使用之網址或null
  */
-let toEndpoint = (v) => {
+let toEndpoint = (v, settings) => {
     if (typeof v !== 'string' || !RE_ENDPOINT_HEAD.test(v) || RE_ENDPOINT_BAD.test(v)) {
         return null
     }
@@ -179,10 +182,30 @@ let toEndpoint = (v) => {
         return null
     }
     let p = u.pathname
-    if (!p.endsWith('/')) {
+    let exact = isPlainObj(settings) && settings.exact === true
+    if (!exact && !p.endsWith('/')) {
         p = `${p}/`
     }
     return `${u.origin}${p}`
+}
+
+
+//exactOf, readEndpoint與readEndpoints之設定之exact(程式常數; 未給、null為false), 不合即同步拋
+let exactOf = (settings) => {
+    if (settings === undefined || settings === null) {
+        return false
+    }
+    if (!isPlainObj(settings)) {
+        throw new Error('invalid settings: must be a readable object')
+    }
+    let v = settings.exact
+    if (v === undefined || v === null) {
+        return false
+    }
+    if (typeof v !== 'boolean') {
+        throw new Error('invalid settings.exact: must be a boolean')
+    }
+    return v
 }
 
 
@@ -196,16 +219,19 @@ let DESC_URL = 'an http or https URL without credentials, query, fragment or spa
  * @function readEndpoint
  * @param {Function} rd - readerOf之回傳
  * @param {String} def - 預設網址(程式常數，須合格，否則同步拋)
+ * @param {Object} [settings] - 設定(程式常數，不合即同步拋)
+ * @param {Boolean} [settings.exact=false] - true為網址(含def)照所給使用，不補結尾之'/'(見toEndpoint)；其後交runSave、runDownload者須另給endpointExact為true，否則於該處補上
  * @returns {String} 回傳使用之網址
  */
-let readEndpoint = (rd, def) => {
-    let dv = toEndpoint(def)
+let readEndpoint = (rd, def, settings) => {
+    let exact = exactOf(settings)
+    let dv = toEndpoint(def, { exact })
     if (dv === null) {
         throw new Error(`invalid def: must be ${DESC_URL}`)
     }
     let got = null
     rd.strict('endpoint', undefined, (v) => {
-        got = toEndpoint(v)
+        got = toEndpoint(v, { exact })
         return got !== null
     }, DESC_URL)
     return got === null ? dv : got
@@ -218,16 +244,19 @@ let readEndpoint = (rd, def) => {
  * @function readEndpoints
  * @param {Function} rd - readerOf之回傳
  * @param {Object} defaults - 各來源之預設網址 { 來源代號: 網址 }(程式常數)
+ * @param {Object} [settings] - 設定(同readEndpoint；適用於全部來源)
+ * @param {Boolean} [settings.exact=false] - true為各網址照所給使用，不補結尾之'/'
  * @returns {Object} 回傳 { 來源代號: 使用之網址 }
  */
-let readEndpoints = (rd, defaults) => {
+let readEndpoints = (rd, defaults, settings) => {
+    let exact = exactOf(settings)
     if (!isPlainObj(defaults)) {
         throw new Error('invalid defaults: must be a readable object')
     }
     let ids = Object.keys(defaults)
     let base = {}
     for (let k of ids) {
-        let e = toEndpoint(defaults[k])
+        let e = toEndpoint(defaults[k], { exact })
         if (e === null) {
             throw new Error(`invalid defaults.${k}: must be ${DESC_URL}`)
         }
@@ -248,7 +277,7 @@ let readEndpoints = (rd, defaults) => {
             if (!d || !('value' in d)) {
                 return false //存取器不讀(每鍵只取一次; 值須為資料屬性)
             }
-            let e = toEndpoint(d.value)
+            let e = toEndpoint(d.value, { exact })
             if (e === null) {
                 return false
             }
@@ -263,7 +292,7 @@ let readEndpoints = (rd, defaults) => {
 
 
 /**
- * 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、含NUL)或讀取拋錯即拋，不改用預設。
+ * 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL)或讀取拋錯即拋，不改用預設。
  *
  * @function readFdWrite
  * @param {Function} rd - readerOf之回傳
@@ -271,7 +300,7 @@ let readEndpoints = (rd, defaults) => {
  */
 let readFdWrite = (rd) => {
     let v = rd.strict('fdData', FD_DATA, (x) => typeof x === 'string', 'a non-empty string')
-    let msg = chkPath(v, 'opt.fdData')
+    let msg = chkPath(v, 'opt.fdData', { nonBlank: true })
     if (msg !== '') {
         throw new Error(msg)
     }
@@ -280,14 +309,14 @@ let readFdWrite = (rd) => {
 
 
 /**
- * 讀取讀取函數之opt.fdData(只供讀取之來源資料夾；dspec §11第660行末句依K3)：未給或給了而無效(非字串、空字串、含NUL、讀取拋錯)改用'./data'，opt.debug為true時警告。
+ * 讀取讀取函數之opt.fdData(只供讀取之來源資料夾；dspec §11第660行末句依K3)：未給或給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL、讀取拋錯)改用'./data'，opt.debug為true時警告。
  *
  * @function readFdRead
  * @param {Function} rd - readerOf之回傳
  * @returns {String} 回傳根資料夾路徑
  */
 let readFdRead = (rd) => {
-    return rd('fdData', FD_DATA, (x) => chkPath(x, 'opt.fdData') === '', 'a non-empty string without NUL characters', `'${FD_DATA}'`)
+    return rd('fdData', FD_DATA, (x) => chkPath(x, 'opt.fdData', { nonBlank: true }) === '', 'a non-blank string without blank path segments or NUL characters', `'${FD_DATA}'`)
 }
 
 

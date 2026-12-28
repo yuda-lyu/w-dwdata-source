@@ -4,6 +4,8 @@ import getTrace from 'wsemi/src/getTrace.mjs'
 import pmKeyMutex from 'wsemi/src/pmKeyMutex.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import isday from 'wsemi/src/isday.mjs'
+import chkPath from 'wsemi/src/chkPath.mjs'
+import fsRealPath from 'wsemi/src/fsRealPath.mjs'
 import { takeTimers, isStopped } from './timers.mjs'
 import { KINDS, createRequester, keyOfUrl, snapReq } from './request.mjs'
 import { isAdapter, hasBuckets } from './adapter.mjs'
@@ -68,8 +70,36 @@ let copyIf = (v, ok) => {
 }
 
 
+//chkRoot, 資料根目錄(settings.root、ctx.root)之純空白、純空白段與NUL之檢測(同wsemi之chkPath): 回傳固定訊息(合格為''); 非字串與空字串由呼叫端以其絕對路徑之檢測拒絕
+let chkRoot = (v, name) => (typeof v === 'string' && v !== '' ? chkPath(v, name, { nonBlank: true }) : '')
+
+
+//exactOf, 網址是否照所給使用而不補結尾斜線(settings.endpointExact、ctx.endpointExact; 未給、null為false); 給了而非布林者拋指明該鍵之固定訊息
+let exactOf = (v, name) => {
+    if (v === undefined || v === null) {
+        return false
+    }
+    if (typeof v !== 'boolean') {
+        throw new Error(`invalid ${name}: must be a boolean`)
+    }
+    return v
+}
+
+
 //mutex, 同一行程內同一報表資料夾之存檔互斥
 let mutex = pmKeyMutex()
+
+
+//lockKeyOf, 互斥之鍵: 資料夾之實際位置(連結依其目標; 尚不存在者接於最近之既存上層), 取不到者為正規化之絕對路徑; Windows不分大小寫, 其他平台區分. 只供比對是否同一資料夾, 讀寫仍用原路徑
+let lockKeyOf = (p) => {
+    let r = fsRealPath(p)
+    let k = r === null ? path.resolve(p) : r
+    return process.platform === 'win32' ? k.toLowerCase() : k
+}
+
+
+//AT_UNKNOWN, 取得時刻不明之表頭之fetchedAt: 補回表頭之當輪有舊鍵不在新回應者用之(原表頭遺失或不可信, 無從得知原取得時刻; 記為本輪則來源之isOpen以之為單位結束後取得而定稿, 其後不再重取). 取ISO字串之最早時刻, 使以日期或時刻比較之isOpen皆判為結束前取得; 迴圈另將帶此值者一律視為開放中(isOpen不看取得時刻之來源亦然)
+let AT_UNKNOWN = new Date(0).toISOString()
 
 
 //normKeys, keysOf之回傳驗為不重複之字串陣列(不合回傳null)
@@ -156,6 +186,7 @@ let newRun = (rs, timers, signal) => {
         haltedKeys: new Set(),
         haltedSources: new Set(),
         netFails: new Map(),
+        unsentKeys: new Set(), //已印過「冷卻中而未送出」之鍵(同一次執行每鍵至多一列)
         requesters: new Map(),
         seq: 0, //env.fetch之呼叫序號(failed之request)
         shared: new Map(), //來源代號 → 該來源之各報表共用之Map(只在本次呼叫內)
@@ -209,7 +240,7 @@ let requesterOf = (run, adapter) => {
 
 
 /**
- * 經底層送出一個請求並記入累計(內部使用；env.fetch)：已停抓之鍵或來源不送，回傳kind為'notRequested'；停抓(halted)與同鍵連續netFailTimes次連線層失敗(network、timeout)使該鍵(或來源)於本次執行停抓；失敗時以console.log印出固定格式(來源、報表、單位鍵、請求之標籤與代碼；不含網址、路徑與資料名稱)。回傳之物件另帶request(本次呼叫內env.fetch之呼叫序號，自1起；停抓而未送出者〔notRequested，attempts為0〕亦占一號；同一請求之結果供多個單位時，各單位之failed帶同一序號)與fetchedAt(呼叫時之毫秒，不晚於實際送出；來源快取其結果供他單位時，以obtain之回傳帶回)。
+ * 經底層送出一個請求並記入累計(內部使用；env.fetch)：已停抓之鍵或來源不送，回傳kind為'notRequested'；停抓(halted)與同鍵連續netFailTimes次連線層失敗(network、timeout)使該鍵(或來源)於本次執行停抓；失敗時以console.log印出固定格式(來源、報表、單位鍵、請求之標籤與代碼；不含網址、路徑與資料名稱)；先前之執行所設之冷卻中而未送出者(kind為'notRequested'、attempts為0)亦印，使用者由此得知未抓之原因，同一次執行、同一節制鍵至多印一列；本次執行已停抓之鍵或來源其後之請求不印。回傳之物件另帶request(本次呼叫內env.fetch之呼叫序號，自1起；停抓而未送出者〔notRequested，attempts為0〕亦占一號；同一請求之結果供多個單位時，各單位之failed帶同一序號)與fetchedAt(呼叫時之毫秒，不晚於實際送出；來源快取其結果供他單位時，以obtain之回傳帶回)。
  *
  * @async
  * @function runFetch
@@ -246,7 +277,13 @@ let runFetch = async (run, adapter, unitKey, req, classify, opt) => {
     let uk = unitKey === null ? 'list' : showId(unitKey)
     if (r.kind !== 'ok' && r.kind !== 'empty' && r.kind !== 'stopped') {
         run.kind = r.kind
-        console.log(`can not get ${adapter.source} report[${adapter.report}] unit[${uk}]${label === null ? '' : ` req[${label}]`}`, `kind[${r.kind}] status[${r.httpStatus}] code[${showCode(r.code)}] attempts[${r.attempts}] request[${request}]`)
+        let unsent = r.kind === 'notRequested' && r.attempts === 0 //先前之停抓或Retry-After之冷卻中而未送出
+        if (!unsent || !run.unsentKeys.has(r.key)) {
+            console.log(`can not get ${adapter.source} report[${adapter.report}] unit[${uk}]${label === null ? '' : ` req[${label}]`}`, `kind[${r.kind}] status[${r.httpStatus}] code[${showCode(r.code)}] attempts[${r.attempts}] request[${request}]`)
+        }
+        if (unsent) {
+            run.unsentKeys.add(r.key)
+        }
     }
     let halt = r.halted ? r.haltScope : null
     if (r.kind === 'network' || r.kind === 'timeout') {
@@ -399,7 +436,7 @@ let bucketOfSafe = (adapter, key) => {
  * @returns {Promise} resolve後res已累加
  */
 let saveAdapter = (run, g, s, res) => {
-    let key = path.join(s.root, g.adapter.source, ...g.adapter.dir)
+    let key = lockKeyOf(path.join(s.root, g.adapter.source, ...g.adapter.dir))
     return mutex(key, async () => {
         if (isStopped(run.signal)) {
             return
@@ -548,7 +585,8 @@ let saveAdapterCore = async (run, g, s, res) => {
             break
         }
         let { u, files, ex, exParsed, guard, gh, marker } = sn
-        let open = isOpenSafe(adapter, u, makeEnv(run, adapter, base, u.key), base.stored.get(u.key))
+        let st0 = base.stored.get(u.key)
+        let open = st0.fetchedAt === AT_UNKNOWN || isOpenSafe(adapter, u, makeEnv(run, adapter, base, u.key), st0)
         let forced = force.has(u.key) || open
         if (ex.state === 'ok' && !forced) {
             let st = ex.head.state
@@ -594,8 +632,8 @@ let saveAdapterCore = async (run, g, s, res) => {
             ex = { ...ex, state: 'bad', why: 'content' }
             base.stored.set(u.key, storedOf(ex))
         }
-        //protect: 已存之檔不合格且無從作為基準(非可解析之資料、非只有端點不同之合格記號)者, 本輪若無資料可寫即保留原檔、記unrepaired(R8)
-        let protect = ex.state === 'bad' && full === null && !marker
+        //protect: 已存之檔不合格(本體可否解析不論; 只有端點不同之合格記號除外)者, 本輪若無資料可寫即保留原檔、記unrepaired(R8); 可解析者(guard)只作為來源回有資料時依鍵提交之基準, 不當成合格之已存資料而記縮減
+        let protect = ex.state === 'bad' && !marker
         needs.push({ u, files, ex, exParsed: full, guard: guard && full !== null, hasOld: full !== null, open, protect })
     }
     base.needed = Object.freeze(needs.map((n) => n.u.key))
@@ -626,7 +664,7 @@ let saveAdapterCore = async (run, g, s, res) => {
             return 'refreshed'
         }
         let unrepaired = () => {
-            //已存之檔不合格(壞檔、只有本體)而本輪無從重建: 不寫記號、不動原檔, 記為可辨識之失敗
+            //已存之檔不合格(壞檔、只有本體、端點不同)而本輪來源回無資料: 不寫記號、不動原檔, 記為可辨識之失敗
             console.log(`can not repair ${adapter.source} report[${adapter.report}] unit[${showId(u.key)}]`, `why[${showCode(ex.why)}]`)
             fail(u.key, 'unrepaired')
         }
@@ -769,7 +807,11 @@ let saveAdapterCore = async (run, g, s, res) => {
                 emit(u, notIn.length > 0 ? 'notInResponse' : rf)
                 continue
             }
-            if (!write(m.body, keepAt ? headOf(m.body, 'data', ex.head.fetchedAt) : mHead)) {
+            let head2 = keepAt ? headOf(m.body, 'data', ex.head.fetchedAt) : mHead
+            if (notIn.length > 0 && guard) {
+                head2 = headOf(m.body, 'data', AT_UNKNOWN) //補回表頭而有舊鍵缺席: 不以本輪為取得時刻(否則已結束之單位就此定稿), 其後各輪仍重取並回報
+            }
+            if (!write(m.body, head2)) {
                 continue
             }
             let added = diff(newKeys, oldKeys)
@@ -796,8 +838,8 @@ let saveAdapterCore = async (run, g, s, res) => {
                 continue
             }
             if (cls === 'outOfWindow') {
-                //窗外(來源已不提供該單位): 不寫, 記入unavailable; 已存資料者亦然——非資料之縮減, 不以shrunk/notInResponse提示「確認後刪檔重建」(窗外之單位刪後無從重取)
-                if (protect) {
+                //窗外(來源已不提供該單位): 不寫, 記入unavailable; 已存資料者(含本體可解析之不合格檔)亦然——非資料之縮減, 不以shrunk/notInResponse/unrepaired提示「確認後刪檔重建」(窗外之單位刪後無從重取)
+                if (protect && !guard) {
                     unrepaired()
                     continue
                 }
@@ -805,8 +847,12 @@ let saveAdapterCore = async (run, g, s, res) => {
                 emit(u, 'unavailable')
                 continue
             }
+            if (protect) {
+                unrepaired() //不以記號覆寫不合格之已存檔, 亦不當成合格之已存資料而記縮減(R8)
+                continue
+            }
             if (hasData) {
-                //已存資料之單位而本輪回空(closed、notListed、unconfirmed、transient): 不寫、不動原檔, 回報縮減(replace記shrunk, merge記notInResponse; 事件之kind為空回應之類別), transient亦不只計pending(原則3)
+                //合格之已存資料之單位而本輪回空(closed、notListed、unconfirmed、transient): 不寫、不動原檔, 回報縮減(replace記shrunk, merge記notInResponse; 事件之kind為空回應之類別), transient亦不只計pending(原則3)
                 let oldKeys = normKeys(adapter, exParsed)
                 if (oldKeys === null) {
                     fail(u.key, 'invalidKeys') //已存本體之鍵不合(與依鍵提交之ok段一致): 無從判斷縮減, 不當成0鍵
@@ -831,16 +877,8 @@ let saveAdapterCore = async (run, g, s, res) => {
                 continue
             }
             if (cls === 'transient') {
-                if (protect) {
-                    unrepaired()
-                    continue
-                }
                 res.nPending++
                 emit(u, 'pending')
-                continue
-            }
-            if (protect) {
-                unrepaired() //R8: 不以記號覆寫不合格之已存檔
                 continue
             }
             let mb = Buffer.isBuffer(o.body) ? o.body : Buffer.alloc(0)
@@ -920,16 +958,16 @@ let runSettingsOf = (v) => {
 
 
 /**
- * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(壞檔、只有本體、完整解析不過者)且非可作基準之資料、亦非只有端點不同之合格記號，而本輪無資料可寫(空回應)者：不寫記號、不動原檔，記入failed(kind為'unrepaired')。已存資料(含可作基準者)之單位而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))；'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)；以上皆以上述之unrepaired為先。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
- * 本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)。
- * 設定不合即reject固定訊息(不帶值)，指明不合之鍵。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用。
+ * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(寫到一半、缺表頭、雜湊或大小不符、端點不同、完整解析不過；只有端點不同之合格記號除外)而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，不論其本體可否解析：不寫記號、不動原檔，記入failed(kind為'unrepaired')；其中本體仍可解析者只在來源回有資料時作為依鍵提交之基準。合格之已存資料之單位而本輪回空為上列四類者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))。'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)，只有已存之檔不合格且本體不可解析者記為unrepaired。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
+ * 本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)；由不合格之已存檔補回表頭而有舊鍵不在新回應者，原取得時刻無從得知，記為'1970-01-01T00:00:00.000Z'，帶此值之單位不問isOpen而一律視為開放中(每輪重取並回報，至新回應涵蓋全部舊鍵或使用者處置)。
+ * 設定不合即reject固定訊息(不帶值)，指明不合之鍵；root為純空白或含純空白段者亦拒絕，先於任何建夾與請求。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用(endpointExact為true者照所給之路徑，不補結尾斜線；適用於本次之全部來源)。
  *
  * @async
  * @function runSave
  * @param {Array} groups - [{ adapter(defineAdapter之回傳), datasets(該鉤子之datasets之子集，非空) }]
- * @param {Object} settings - { root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }
+ * @param {Object} settings - { root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線，須與readEndpoint之settings.exact一致), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }
  * @param {Object} [signal=null] - { stopped(), onStop(cb), onTrace }(createSync之各輪所給；signal帶onTrace者取代settings.run.onTrace，故經createSync時觀察回調須給createSync)
- * @returns {Promise} resolve回傳結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }：status為'failed'(有失敗之單位)、'anomaly'(無失敗而有shrunk或notInResponse)、'saved'(有寫檔)或'upToDate'；stopped為本輪是否被停止(其後之單位未處理)；fd(含資料名稱之路徑)與haltedKeys(節制鍵，預設為主機)為結構欄位，使用端勿整份印入紀錄；added與changed為 [{ source, report, unit, n }](n為鍵數；replace之changed之n為null，表示鍵未減而本體改變)；failed為 [{ source, report, unit, kind, httpStatus, attempts, request }](request為該失敗所屬之env.fetch之序號〔本次呼叫內自1起〕，一請求供多單位而失敗者各筆帶同一序號；非請求之失敗為null)；missing為 [{ dataset, unit }]；shrunk為 [{ source, report, unit, nOld, nNew, nLost }]；notInResponse為 [{ source, report, unit, n }]；unavailable為 [{ source, report, unit }]
+ * @returns {Promise} resolve回傳結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }：status為'failed'(有失敗之單位)、'anomaly'(無失敗而有shrunk或notInResponse)、'saved'(有寫檔)或'upToDate'；stopped為本輪是否被停止(其後之單位未處理)；fd(含資料名稱之路徑)與haltedKeys(節制鍵，預設為主機)為結構欄位，使用端勿整份印入紀錄；first與last為本輪寫入資料之單位(計入nSaved者)中最早與最晚之單位鍵，沒有者為null，只寫空回應之記號者不計(其數見nMarked)；added與changed為 [{ source, report, unit, n }](n為鍵數；replace之changed之n為null，表示鍵未減而本體改變)；failed為 [{ source, report, unit, kind, httpStatus, attempts, request }](request為該失敗所屬之env.fetch之序號〔本次呼叫內自1起〕，一請求供多單位而失敗者各筆帶同一序號；非請求之失敗為null)；missing為 [{ dataset, unit }]；shrunk為 [{ source, report, unit, nOld, nNew, nLost }]；notInResponse為 [{ source, report, unit, n }]；unavailable為 [{ source, report, unit }]
  * @example
  *
  * import { runSave } from 'w-dwdata-source/src/WDwdataSource.mjs'
@@ -951,18 +989,23 @@ let runSave = async (groups, settings, signal = null) => {
         }
         return { adapter: q.adapter, datasets }
     })
-    let s = snapOf(settings, ['root', 'endpoints', 'from', 'to', 'refetchDays', 'refetchRecent', 'recheckMissing', 'run', 'timers'])
+    let s = snapOf(settings, ['root', 'endpoints', 'endpointExact', 'from', 'to', 'refetchDays', 'refetchRecent', 'recheckMissing', 'run', 'timers'])
     if (s === null) {
         throw new Error('invalid settings: must be a readable object')
+    }
+    let msgRoot = chkRoot(s.root, 'settings.root')
+    if (msgRoot !== '') {
+        throw new Error(msgRoot)
     }
     if (typeof s.root !== 'string' || !path.isAbsolute(s.root)) {
         throw new Error('invalid settings.root: must be an absolute path')
     }
+    let exact = exactOf(s.endpointExact, 'settings.endpointExact')
     let sources = [...new Set(gs.map((g) => g.adapter.source))]
     let endpoints = snapOf(s.endpoints, sources)
     if (endpoints !== null) {
         for (let k of sources) {
-            endpoints[k] = toEndpoint(endpoints[k]) //使用正規化之值(與readEndpoint一致)
+            endpoints[k] = toEndpoint(endpoints[k], { exact }) //使用正規化之值(與readEndpoint一致)
         }
     }
     if (endpoints === null || sources.some((k) => endpoints[k] === null)) {
@@ -1054,7 +1097,7 @@ let runSave = async (groups, settings, signal = null) => {
  * @async
  * @function runDownload
  * @param {Object} adapter - defineAdapter之回傳
- * @param {Object} ctx - { endpoint(同readEndpoint之規則，正規化後使用), from, to(日期), dataset, run(readRun之回傳), timers(選用) }
+ * @param {Object} ctx - { endpoint(同readEndpoint之規則，正規化後使用), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線), from, to(日期), dataset, run(readRun之回傳), timers(選用) }
  * @param {Object} [signal=null] - { stopped(), onStop(cb) }
  * @returns {Promise} resolve回傳 { ok, rows, kind }(rows依單位鍵遞增；失敗時rows為null、kind為失敗之分類)
  */
@@ -1062,8 +1105,9 @@ let runDownload = async (adapter, _ctx, signal = null) => {
     if (!isAdapter(adapter)) {
         throw new Error('invalid adapter: must be a result of defineAdapter')
     }
-    let ctx = snapOf(_ctx, ['endpoint', 'from', 'to', 'dataset', 'run', 'timers'])
-    let endpoint = ctx === null ? null : toEndpoint(ctx.endpoint)
+    let ctx = snapOf(_ctx, ['endpoint', 'endpointExact', 'from', 'to', 'dataset', 'run', 'timers'])
+    let exact = ctx === null ? false : exactOf(ctx.endpointExact, 'ctx.endpointExact')
+    let endpoint = ctx === null ? null : toEndpoint(ctx.endpoint, { exact })
     let rs = ctx === null ? null : runSettingsOf(ctx.run)
     if (endpoint === null || rs === null || !isday(ctx.from) || !isday(ctx.to) || !adapter.datasets.includes(ctx.dataset)) {
         throw new Error('invalid ctx: must be { endpoint, from, to, dataset, run }')
@@ -1129,12 +1173,12 @@ let runDownload = async (adapter, _ctx, signal = null) => {
 
 
 /**
- * 讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/<dir...>(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；無分桶之報表〔未給bucketOf〕不讀根層之子資料夾；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。ctx(含codes為Set者之內容)於呼叫時取快照，其後改動不影響本次。
+ * 讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/<dir...>(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；無分桶之報表〔未給bucketOf〕不讀根層之子資料夾；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。只檢核範圍內之單位：給了from或to者，範圍外之單位不讀不驗，其檔不合亦不回報(讀取時間不隨歷史增長)；要檢核全部已存之檔者from與to皆給null。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。ctx(含codes為Set者之內容)於呼叫時取快照，其後改動不影響本次。
  *
  * @async
  * @function runRead
  * @param {Object} adapter - defineAdapter之回傳
- * @param {Object} ctx - { root(資料名稱之資料夾之絕對路徑), from, to(日期或null), dataset, codes(交checkStored，null為全部) }
+ * @param {Object} ctx - { root(資料名稱之資料夾之絕對路徑；純空白或含純空白段者拒絕), from, to(日期或null), dataset, codes(交checkStored，null為全部) }
  * @returns {Promise} resolve回傳 { rows, missing }
  */
 let runRead = async (adapter, _ctx) => {
@@ -1142,6 +1186,10 @@ let runRead = async (adapter, _ctx) => {
         throw new Error('invalid adapter: must be a result of defineAdapter')
     }
     let ctx = snapOf(_ctx, ['root', 'from', 'to', 'dataset', 'codes'])
+    let msgRoot = ctx === null ? '' : chkRoot(ctx.root, 'ctx.root')
+    if (msgRoot !== '') {
+        throw new Error(msgRoot)
+    }
     if (ctx === null || typeof ctx.root !== 'string' || !path.isAbsolute(ctx.root) || !isDayOrNull(ctx.from) || !isDayOrNull(ctx.to) || !adapter.datasets.includes(ctx.dataset)) {
         throw new Error('invalid ctx: must be { root, from, to, dataset, codes }')
     }

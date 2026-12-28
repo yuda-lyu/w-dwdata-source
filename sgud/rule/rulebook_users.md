@@ -19,7 +19,7 @@
 |---|---|---|---|---|---|
 | ① | `failed` 每筆多 `request` 欄(R12) | 是(逐欄比對 `failed` 之測試) | 測試 4 處逐欄比對加 `request`(請求之失敗為序號,交易日曆等來源自組之失敗為 null);交易日曆之失敗可原樣帶 `env.fetch` 之 `request` | 無須改(全史請求失敗時各月同號) | 無須改 |
 | ② | 同一注入之時鐘於多次呼叫共用節制與冷卻(R3) | 是(依賴「每次呼叫各自一份」之測試) | 測試於前段已停抓同主機而後段仍要請求者,先 `resetGates()` 或推進假時鐘;「1.0.1 每次呼叫各自一份」之註解可移除 | 相鄰兩次下載改用真時鐘之權宜可改回注入之時鐘 | 無 |
-| ③ | 已存之檔不合格而本輪無資料:不寫記號、`failed` 記 `unrepaired`(R8);只有本體者為壞檔(可作基準) | 行為改變(status 由 saved 變 failed) | 無須改 | 原「壞檔被記號覆寫、只見 missing」改為 `unrepaired` | 無須改 |
+| ③ | 已存之檔不合格而本輪來源回無資料:不寫記號、`failed` 記 `unrepaired`(R8);只有本體者為壞檔(本體可解析者於來源回有資料時作為基準).1.0.2~1.0.24 只有本體不可解析者如此,可解析者記縮減;晚於 1.0.24 不論可否解析皆記 `unrepaired`(㉑) | 行為改變(status 由 saved 變 failed) | 無須改 | 原「壞檔被記號覆寫、只見 missing」改為 `unrepaired` | 無須改 |
 | ④ | `isOpen(unit, env, stored)` 多第三參數(R4);開放中而重取、位元組相同者轉為不開放時只更新表頭 | 否(新增參數) | 「當月與前一月皆開放」之權宜可改為 `stored.fetchedAt` 早於該月結束(與公布)即開放;README 之已知限制可刪 | 可不改 | 跨年公布之年可同法 |
 | ⑤ | `env.stored(key)`、`env.storedKeys(state)`、`env.readStored(key)`(R9) | 否 | — | `checkStored` 之 `codes instanceof Set` 分支(記已存月與末日)改用 `env.storedKeys('data')` 與 `env.readStored`;不再依賴 codes 之型別 | — |
 | ⑥ | `env.fetch(req, classify, { label })`、`env.shared`(R2) | 否 | 交易日曆之請求帶 `{ label: <月> }`;多報表共用之當月日曆放 `env.shared`(同一次呼叫內只請求一次) | — | 計數查詢可放 `env.shared` |
@@ -38,7 +38,7 @@
 
 | # | 改變 | 破壞性 | 日報型 | 全史型 | 分頁型 |
 |---|---|---|---|---|---|
-| ⑮ | 已存資料之單位而空回應為 `transient` 者:replace 記 `shrunk`(nNew 0)、merge 記 `notInResponse`(舊鍵數),status 為 `anomaly`,不再只計 `nPending`(closed、notListed、unconfirmed 原已如此);`unit` 事件之縮減帶 `kind`(空回應之類別);已存資料之鍵數為 0 者 transient 照舊計 `nPending`;已存本體之 `keysOf` 不合者記 `invalidKeys`(原靜默當成 0 鍵);`outOfWindow` 不變(照舊 `unavailable`) | 行為(該情形之 status 由 upToDate/saved 變 anomaly,nPending 少 1) | 期交所當月已存而回空(transient)者改報 `shrunk`;測試無涉及之案,無須改 | 已以 `classifyEmpty` 依 `er.stored` 改回 `unconfirmed` 之權宜可留(底層亦已回報);權宜另使「只有端點不同之記號」於當月重寫記號,移除前須確認此差異,非必要 | 當年整年自來源消失由「只計 nPending、upToDate」改為 `notInResponse`(第831項需裁示1之B);其 README 之已知限制可刪;以其真實鉤子實測:舊 `upToDate`/nPending 1 → 新 `anomaly`/`notInResponse [['2026', 22]]` |
+| ⑮ | 合格之已存資料之單位而空回應為 `transient` 者(已存之檔不合格者見 ③、㉑):replace 記 `shrunk`(nNew 0)、merge 記 `notInResponse`(舊鍵數),status 為 `anomaly`,不再只計 `nPending`(closed、notListed、unconfirmed 原已如此);`unit` 事件之縮減帶 `kind`(空回應之類別);已存資料之鍵數為 0 者 transient 照舊計 `nPending`;已存本體之 `keysOf` 不合者記 `invalidKeys`(原靜默當成 0 鍵);`outOfWindow` 不變(照舊 `unavailable`) | 行為(該情形之 status 由 upToDate/saved 變 anomaly,nPending 少 1) | 期交所當月已存而回空(transient)者改報 `shrunk`;測試無涉及之案,無須改 | 已以 `classifyEmpty` 依 `er.stored` 改回 `unconfirmed` 之權宜可留(底層亦已回報);權宜另使「只有端點不同之記號」於當月重寫記號,移除前須確認此差異,非必要 | 當年整年自來源消失由「只計 nPending、upToDate」改為 `notInResponse`(第831項需裁示1之B);其 README 之已知限制可刪;以其真實鉤子實測:舊 `upToDate`/nPending 1 → 新 `anomaly`/`notInResponse [['2026', 22]]` |
 | ⑯ | `runRead` 對符號連結與目錄連結以 `stat` 跟隨(目標為檔即單位檔、資料夾即分桶夾;目標不存在略過;無法判定者:單位檔交讀取判定〔讀不到以 `can not read data file` reject〕,根層他項於給了 `bucketOf` 之報表以 `can not read data folder` reject、未給者略過) | 行為(原本被略過之連結單位改為讀入;給了 `bucketOf` 之報表,其根層無法判定之連結由靜默略過改為 reject) | 年分桶夾為 junction 者 readData 由 0 列(存檔卻視為已存)改為照常讀取(以其真實鉤子實測 45 列,同原位);其回饋列可結案 | 同左(分桶為年) | 無分桶:報表夾內之連結單位檔照常讀取 |
 
 ## 第846項對使用端之影響(日期處理改用 wsemi)
@@ -47,6 +47,27 @@
 - `parseRetryAfter`:年份 0000~0099 之 HTTP 日期由「無效」改為「過去之日期」(0);年份超出 0000~9999 者為無效.實務之回應不含此類年份.
 - `test/tools/toyAdapters.mjs`(隨包之玩具來源):無效日或月之輸入回 `[]`(舊版回垃圾值);各使用端未取用此檔.
 - 使用端不需改動.
+
+## 晚於 1.0.24 之影響(dw1798;三個使用端之外審所指之共用缺陷)
+
+下表供各使用端之下一輪直接照做;〔碼〕為須改程式,〔測〕為須改測試之期望,〔文〕為須改 README 或 JSDoc,[無]為不須改動.以本版跑三者之 `unit-*`、`api-*` 之結果見表後.
+
+| # | 改變 | 日報型 | 全史型 | 分頁型 |
+|---|---|---|---|---|
+| ⑰ | 互斥之鍵改為資料夾之實際位置(大小寫〔限 Windows〕、`..`、目錄連結共用一把鎖) | [無] | [無] | [無];其外審所述「大小寫不同之兩個 `fdData` 並行存檔」自此依序 |
+| ⑱ | `syncDone` 之回調內 `run()` 立即開新一輪;`stop()` 後舊輪未結束時再 `run()`,舊輪結束後立即開新輪 | 〔文〕README 之 `stop()` 說明(「再 `run()` 即開新輪」)補上:舊輪未結束者於其結束後立即開始,不並行 | 〔文〕同步入口之 JSDoc 補上此二情形 | 同全史型 |
+| ⑲ | `attempt` 事件之回調內停止者該次不送出 | [無] | [無];其外審所述「回調內停止仍送出」自此不成立 | [無] |
+| ⑳ | `onTrace` 給了而不是函數者於 `debug: true` 時警告 | [無];其 README 所述「無效者警告」自此成立 | [無] | [無] |
+| ㉑ | 已存之檔不合格而來源回無資料者一律記 `unrepaired`,不再記縮減 | [無];其 README 與存檔之 JSDoc 所述自此成立.窗外而只缺表頭之月照舊記 `unavailable`(其既有之案不變) | 〔測〕只剩本體之月、表頭損毀之當月而來源回空者(兩案),期望由 `anomaly`/`notInResponse` 改為 `failed`/`unrepaired`;〔文〕README 與存檔之 JSDoc「本體仍可解析者列入 `notInResponse`」一句改為記入 `failed`(`kind: 'unrepaired'`) | 〔文〕README 之 `unrepaired` 說明若限於「本體不可解析」者,改為不論可否解析 |
+| ㉒ | 補回表頭而有舊鍵不在新回應者,表頭之 `fetchedAt` 記為 `1970-01-01T00:00:00.000Z`,其後各輪仍重取並回報 | [無](`replace` 之報表缺鍵者不寫) | [無];其每輪皆重取範圍內全部之月,原已每輪回報 | [無];其 `isOpen` 依 `stored.fetchedAt` 與界線比較,此值判為開放,與底層一致 |
+| ㉓ | `readEndpoint(rd, def, { exact: true })` 與 `endpointExact: true`(預設不變) | [無] | 〔碼〕網址本身即為整個請求位址:存檔與下載兩個入口之 `readEndpoint` 皆加 `{ exact: true }`,`runSave` 之 settings 與 `runDownload` 之 ctx 皆加 `endpointExact: true`(兩處須一致),自行去除結尾斜線之碼移除;〔測〕預設網址與自訂網址有無結尾斜線各一案;〔文〕寫明照所給使用.使用之網址因此不同者(原表頭記有結尾斜線),既有資料於下一次存檔重取一次,須寫入其 Breaking changes | [無] |
+| ㉔ | 資料根目錄拒絕純空白與含純空白路徑段者;讀取之 `fdData` 無效時之警告文字改為 `must be a non-blank string without blank path segments or NUL characters` | 〔測〕釘住該警告全文之一案改為新文字;碼[無](讀寫皆經 `readFdWrite`、`readFdRead` 與 `runSave`、`runRead`) | 〔碼〕讀取入口自行以 `chkPath(fdData, 'fdData')` 檢測者加 `{ nonBlank: true }`;〔測〕純空白與含純空白段各一案 | 同全史型 |
+| ㉕ | `timeRetry: 0` 配很大之重試次數不再得 `NaN`;`debug`、`funLog` 晚於業務鍵讀取 | [無] | [無] | [無] |
+| ㉖ | 冷卻中而未送出者同鍵至多印一列 | 〔文〕下載之 JSDoc 稱未送出之失敗不印者,改為「同一次執行、同一主機至多印一列」 | [無] | [無] |
+| ㉗ | `first`、`last`、讀取範圍之說明(行為不變) | 〔文〕`first`、`last` 寫明只計寫入資料之單位;讀取寫明「只檢核範圍內之單位」 | 同左 | 同左 |
+| ㉘ | 不重試、不停抓之回應(既有行為,本版寫明) | [無] | [無] | 〔碼〕以使用者所給之上限(`limit`)查詢而筆數達到上限者,`classify` 由 `{ kind: 'invalidResponse', retry: true, … }` 改為 `{ kind: 'badRequest', code: 'limit' }`(不帶 `retry`、`halt`):只送一次、不停抓整台主機;真正之形狀不合仍為 `invalidResponse` 加 `retry: true`;〔測〕小於市場數之 `limit` 只送一次,同主機之下一請求照送 |
+
+**以本版跑三者之 `unit-*`、`api-*`(2026-12-29;改前版為對照,三者皆全過)**:日報型 89 案中 1 案轉紅(㉔ 之警告文字),全史型 82 案中 2 案轉紅(㉑),分頁型 91 案全過.轉紅之 3 案皆為上表所列之刻意改變,依〔測〕改期望即可,不是缺陷.
 
 ## 自骨架遷移(第一個採用者之 `src/core/`)
 

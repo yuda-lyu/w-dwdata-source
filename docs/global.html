@@ -675,7 +675,7 @@ console.log(realTimers.mono() - t0 >= 9)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line359">line 359</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line388">line 388</a>
     </li></ul></dd>
     
 
@@ -810,7 +810,7 @@ console.log(realTimers.mono() - t0 >= 9)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line373">line 373</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line402">line 402</a>
     </li></ul></dd>
     
 
@@ -1149,9 +1149,9 @@ console.log(realTimers.mono() - t0 >= 9)
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>建立請求端(工廠；設定給了而無效即同步拋固定訊息，不帶值)。請求端之fetch為底層之唯一請求入口：每次送出(含重試)前經以鍵節制(gateKeyOf，預設為主機；同鍵之間隔取前後兩者之較大者、同鍵在途上限inflight)；冷卻中之鍵或來源，剩餘不超過retry.timeRetryMax者等待，超過者不送出(回傳kind為'notRequested'、halted為true)。
-回應之分類：先經settings.classifyStatus(status, headers, body)(選用；回傳非null者採用，可帶halt)，再經通用之HTTP分類，HTTP 2xx者交fetch之classify(body, response)：其回傳 { kind, retry, halt, code, result }，kind為'ok'、'empty'(來源回無資料；不重試)、'invalidResponse'(重試)、'unknownFormat'或'badRequest'(不重試)等；classify拋錯歸'unknownFormat'。classify只驗回應之形狀(非預期之頁面、結構不符)：逐列之內容檢核宜於來源之obtain以 { kind: 'invalid' } 回報(只該單位失敗)，不宜歸'invalidResponse'——後者用盡重試即停抓同鍵，一個決定性之壞列會停掉同主機之全部報表。
+回應之分類：先經settings.classifyStatus(status, headers, body)(選用；回傳非null者採用，可帶halt)，再經通用之HTTP分類，HTTP 2xx者交fetch之classify(body, response)：其回傳 { kind, retry, halt, code, result }，kind為'ok'、'empty'(來源回無資料；不重試)、'invalidResponse'、'unknownFormat'、'badRequest'等，retry恰為true者才重試；classify拋錯歸'unknownFormat'。不帶retry與halt之失敗只送一次、不停抓(同鍵之其後請求照送)：重試亦必得相同結果之回應(如筆數達到使用者所給之上限)宜回 { kind: 'badRequest', code } 而不帶retry。classify只驗回應之形狀(非預期之頁面、結構不符)：逐列之內容檢核宜於來源之obtain以 { kind: 'invalid' } 回報(只該單位失敗)，不宜歸'invalidResponse'——後者用盡重試即停抓同鍵，一個決定性之壞列會停掉同主機之全部報表。
 請求之req為 { url, method, headers, body }：method為'GET'或'POST'(不分大小寫，未給為'GET')，headers為一般物件，body為字串(只用於POST；GET給非空之本體為不合)；選填之欄為null者視為未給。呼叫時即取各欄之值(各讀一次)，其後改動req不影響重試之送出。req或classify不合者不送出，回傳kind為'invalidRequest'、code為不合之欄('request'〔req本身或url〕、'method'、'headers'、'body'、'classify')，不reject。
-重試：第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429或503附Retry-After者改等其值(並設同鍵之冷卻)，超過timeRetryMax者不再重試(429另停抓)。分類帶halt('key'或'source')者立即停抓；429、403或invalidResponse用盡重試者停抓('key')。停抓即設冷卻(Retry-After之值，無則timeHaltCooldown；至多24小時)，行程內跨輪有效、到期解除。signal停止者於送出前、排隊中與等待中生效(回傳kind為'stopped')。redirect為'sameOrigin'時同一次送出內之跟隨不另經節制(已知限制)。</p></li></ul></dd>
+重試：第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax；timeRetry為0者恆為0)；429或503附Retry-After者改等其值(並設同鍵之冷卻)，超過timeRetryMax者不再重試(429另停抓)。分類帶halt('key'或'source')者立即停抓；429、403或invalidResponse用盡重試者停抓('key')。停抓即設冷卻(Retry-After之值，無則timeHaltCooldown；至多24小時)，行程內跨輪有效、到期解除。signal停止者於送出前(含gate、attempt事件之回調內)、排隊中與等待中生效(回傳kind為'stopped'；attempts只計已送出者)。redirect為'sameOrigin'時同一次送出內之跟隨不另經節制(已知限制)。</p></li></ul></dd>
     
 
     
@@ -1904,7 +1904,8 @@ console.log(r.kind, r.attempts)</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>建立定時同步之任務(工廠；設定不合即同步拋固定訊息)。runRound(signal)執行一輪並回傳Promise(resolve值之status與kind供syncDone事件)；signal為 { stopped(), onStop(cb), onTrace }：stopped()於stop後為true(其後再run亦不使舊輪恢復)，onStop(cb)登記stop時之回呼(回傳取消登記之函數)，onTrace為stop後即不再轉呼叫之觀察回調(未給onTrace時為null)。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>建立定時同步之任務(工廠；設定不合即同步拋固定訊息)。runRound(signal)執行一輪並回傳Promise(resolve值之status與kind供syncDone事件)；signal為 { stopped(), onStop(cb), onTrace }：stopped()於stop後為true(其後再run亦不使舊輪恢復)，onStop(cb)登記stop時之回呼(回傳取消登記之函數)，onTrace為stop後即不再轉呼叫之觀察回調(未給onTrace時為null)。
+run：重新起算間隔並立即執行一輪。未曾stop而有進行中之輪者不另開，只重新起算間隔並送syncSkip；進行中之輪已由stop停止而尚未結束者，待其結束(含失敗)後立即開新輪而不等整個間隔，間隔自新輪開始起算，其間多次run只開一次、又stop者不開(待開期間不因run送syncSkip)。於syncDone之回調內呼叫run者立即開新輪。任何時刻至多一輪。</p></li></ul></dd>
     
 
     
@@ -2976,7 +2977,7 @@ console.log(new Date(c.midnightOf('2026-12-02')).toISOString())
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line278">line 278</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line315">line 315</a>
     </li></ul></dd>
     
 
@@ -3391,7 +3392,7 @@ console.log(new Date(c.midnightOf('2026-12-02')).toISOString())
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line133">line 133</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line163">line 163</a>
     </li></ul></dd>
     
 
@@ -3834,7 +3835,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line294">line 294</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line323">line 323</a>
     </li></ul></dd>
     
 
@@ -4019,7 +4020,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line307">line 307</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line336">line 336</a>
     </li></ul></dd>
     
 
@@ -4161,7 +4162,7 @@ console.log(parseRetryAfter('-5'))
 
     
 
-    <h4 class="name" id="readEndpoint"><span class="type-signature"></span>readEndpoint<span class="signature">(rd, def)</span><span class="type-signature"> &rarr; {String}</span></h4>
+    <h4 class="name" id="readEndpoint"><span class="type-signature"></span>readEndpoint<span class="signature">(rd, def, settings<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {String}</span></h4>
 
     
 
@@ -4177,7 +4178,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line193">line 193</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line216">line 216</a>
     </li></ul></dd>
     
 
@@ -4237,6 +4238,8 @@ console.log(parseRetryAfter('-5'))
         <th>Type</th>
 
         
+        <th>Attributes</th>
+        
 
         
 
@@ -4263,6 +4266,14 @@ console.log(parseRetryAfter('-5'))
             </td>
 
             
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
 
             
 
@@ -4287,10 +4298,122 @@ console.log(parseRetryAfter('-5'))
             </td>
 
             
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
 
             
 
             <td class="description last"><p>預設網址(程式常數，須合格，否則同步拋)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>settings</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>設定(程式常數，不合即同步拋)</p>
+                <h6>Properties</h6>
+                
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>exact</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Boolean</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>false</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>true為網址(含def)照所給使用，不補結尾之'/'(見toEndpoint)；其後交runSave、runDownload者須另給endpointExact為true，否則於該處補上</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
         </tr>
 
     
@@ -4343,7 +4466,7 @@ console.log(parseRetryAfter('-5'))
 
     
 
-    <h4 class="name" id="readEndpoints"><span class="type-signature"></span>readEndpoints<span class="signature">(rd, defaults)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+    <h4 class="name" id="readEndpoints"><span class="type-signature"></span>readEndpoints<span class="signature">(rd, defaults, settings<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
 
@@ -4359,7 +4482,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line215">line 215</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line241">line 241</a>
     </li></ul></dd>
     
 
@@ -4419,6 +4542,8 @@ console.log(parseRetryAfter('-5'))
         <th>Type</th>
 
         
+        <th>Attributes</th>
+        
 
         
 
@@ -4445,6 +4570,14 @@ console.log(parseRetryAfter('-5'))
             </td>
 
             
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
 
             
 
@@ -4469,10 +4602,122 @@ console.log(parseRetryAfter('-5'))
             </td>
 
             
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
 
             
 
             <td class="description last"><p>各來源之預設網址 { 來源代號: 網址 }(程式常數)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>settings</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>設定(同readEndpoint；適用於全部來源)</p>
+                <h6>Properties</h6>
+                
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>exact</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Boolean</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>false</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>true為各網址照所給使用，不補結尾之'/'</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
         </tr>
 
     
@@ -4535,13 +4780,13 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取讀取函數之opt.fdData(只供讀取之來源資料夾；dspec §11第660行末句依K3)：未給或給了而無效(非字串、空字串、含NUL、讀取拋錯)改用'./data'，opt.debug為true時警告。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取讀取函數之opt.fdData(只供讀取之來源資料夾；dspec §11第660行末句依K3)：未給或給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL、讀取拋錯)改用'./data'，opt.debug為true時警告。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line282">line 282</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line311">line 311</a>
     </li></ul></dd>
     
 
@@ -4693,13 +4938,13 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、含NUL)或讀取拋錯即拋，不改用預設。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL)或讀取拋錯即拋，不改用預設。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line265">line 265</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line294">line 294</a>
     </li></ul></dd>
     
 
@@ -4857,7 +5102,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line324">line 324</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line353">line 353</a>
     </li></ul></dd>
     
 
@@ -5009,14 +5254,14 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取執行參數(無效改用預設，不拋；opt.debug為true時警告)。defaults為來源所給之預設(工廠類之設定，不合即同步拋)：timeRequestGap、timeRequest、timeGrace、userAgent(null為不送)必給；timeSyncInterval給了(同步之入口)才讀opt.timeSyncInterval。retryTimes(3)、timeRetry(1000)、timeRetryMax(60000)、netFailTimes(3)、useShowLog(false)之預設為底層所定。onTrace取快照之原值，非函數視為未給。
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取執行參數(無效改用預設，不拋；opt.debug為true時警告)。defaults為來源所給之預設(工廠類之設定，不合即同步拋)：timeRequestGap、timeRequest、timeGrace、userAgent(null為不送)必給；timeSyncInterval給了(同步之入口)才讀opt.timeSyncInterval。retryTimes(3)、timeRetry(1000)、timeRetryMax(60000)、netFailTimes(3)、useShowLog(false)之預設為底層所定。onTrace給了而不是函數者視為未給(同其他鍵，opt.debug為true時警告)。
 範圍：timeRequest為1~300000毫秒；retryTimes、timeRetry、timeRetryMax、timeRequestGap、timeSyncInterval至多2147483647(毫秒或次)；timeGrace為非負安全整數之毫秒(0~9007199254740991，約28.5萬年；不是計時器之延遲，只與時刻相加比較，故不受計時器之上限)，超出範圍者改用預設。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line109">line 109</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line110">line 110</a>
     </li></ul></dd>
     
 
@@ -5381,7 +5626,7 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>入口之讀取函數：以wsemi之getOptReader建立，keys之各鍵於入口預讀為快照(V11)，警告之前綴為'<pkg> <fn>'。pkg、fn為程式常數，不合即同步拋。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>入口之讀取函數：以wsemi之getOptReader建立，keys之各鍵於入口預讀為快照(V11)，警告之前綴為'<pkg> <fn>'。debug與funLog不論在keys之何處，皆晚於其他鍵讀取(funLog只在debug為true時讀取)。pkg、fn為程式常數，不合即同步拋。</p></li></ul></dd>
     
 
     
@@ -5617,7 +5862,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line69">line 69</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line70">line 70</a>
     </li></ul></dd>
     
 
@@ -5752,7 +5997,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line82">line 82</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line83">line 83</a>
     </li></ul></dd>
     
 
@@ -6154,7 +6399,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1051">line 1051</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1094">line 1094</a>
     </li></ul></dd>
     
 
@@ -6295,7 +6540,7 @@ console.log(parseRetryAfter('-5'))
                 </td>
             
 
-            <td class="description last"><p>{ endpoint(同readEndpoint之規則，正規化後使用), from, to(日期), dataset, run(readRun之回傳), timers(選用) }</p></td>
+            <td class="description last"><p>{ endpoint(同readEndpoint之規則，正規化後使用), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線), from, to(日期), dataset, run(readRun之回傳), timers(選用) }</p></td>
         </tr>
 
     
@@ -6398,13 +6643,13 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>經底層送出一個請求並記入累計(內部使用；env.fetch)：已停抓之鍵或來源不送，回傳kind為'notRequested'；停抓(halted)與同鍵連續netFailTimes次連線層失敗(network、timeout)使該鍵(或來源)於本次執行停抓；失敗時以console.log印出固定格式(來源、報表、單位鍵、請求之標籤與代碼；不含網址、路徑與資料名稱)。回傳之物件另帶request(本次呼叫內env.fetch之呼叫序號，自1起；停抓而未送出者〔notRequested，attempts為0〕亦占一號；同一請求之結果供多個單位時，各單位之failed帶同一序號)與fetchedAt(呼叫時之毫秒，不晚於實際送出；來源快取其結果供他單位時，以obtain之回傳帶回)。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>經底層送出一個請求並記入累計(內部使用；env.fetch)：已停抓之鍵或來源不送，回傳kind為'notRequested'；停抓(halted)與同鍵連續netFailTimes次連線層失敗(network、timeout)使該鍵(或來源)於本次執行停抓；失敗時以console.log印出固定格式(來源、報表、單位鍵、請求之標籤與代碼；不含網址、路徑與資料名稱)；先前之執行所設之冷卻中而未送出者(kind為'notRequested'、attempts為0)亦印，使用者由此得知未抓之原因，同一次執行、同一節制鍵至多印一列；本次執行已停抓之鍵或來源其後之請求不印。回傳之物件另帶request(本次呼叫內env.fetch之呼叫序號，自1起；停抓而未送出者〔notRequested，attempts為0〕亦占一號；同一請求之結果供多個單位時，各單位之failed帶同一序號)與fetchedAt(呼叫時之毫秒，不晚於實際送出；來源快取其結果供他單位時，以obtain之回傳帶回)。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line211">line 211</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line242">line 242</a>
     </li></ul></dd>
     
 
@@ -6731,13 +6976,13 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/&lt;dir...&gt;(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；無分桶之報表〔未給bucketOf〕不讀根層之子資料夾；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。ctx(含codes為Set者之內容)於呼叫時取快照，其後改動不影響本次。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/&lt;dir...&gt;(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；無分桶之報表〔未給bucketOf〕不讀根層之子資料夾；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。只檢核範圍內之單位：給了from或to者，範圍外之單位不讀不驗，其檔不合亦不回報(讀取時間不隨歷史增長)；要檢核全部已存之檔者from與to皆給null。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。ctx(含codes為Set者之內容)於呼叫時取快照，其後改動不影響本次。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1131">line 1131</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1175">line 1175</a>
     </li></ul></dd>
     
 
@@ -6850,7 +7095,7 @@ console.log(parseRetryAfter('-5'))
 
             
 
-            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑), from, to(日期或null), dataset, codes(交checkStored，null為全部) }</p></td>
+            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑；純空白或含純空白段者拒絕), from, to(日期或null), dataset, codes(交checkStored，null為全部) }</p></td>
         </tr>
 
     
@@ -6913,15 +7158,15 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(壞檔、只有本體、完整解析不過者)且非可作基準之資料、亦非只有端點不同之合格記號，而本輪無資料可寫(空回應)者：不寫記號、不動原檔，記入failed(kind為'unrepaired')。已存資料(含可作基準者)之單位而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))；'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)；以上皆以上述之unrepaired為先。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
-本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)。
-設定不合即reject固定訊息(不帶值)，指明不合之鍵。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(寫到一半、缺表頭、雜湊或大小不符、端點不同、完整解析不過；只有端點不同之合格記號除外)而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，不論其本體可否解析：不寫記號、不動原檔，記入failed(kind為'unrepaired')；其中本體仍可解析者只在來源回有資料時作為依鍵提交之基準。合格之已存資料之單位而本輪回空為上列四類者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))。'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)，只有已存之檔不合格且本體不可解析者記為unrepaired。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
+本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)；由不合格之已存檔補回表頭而有舊鍵不在新回應者，原取得時刻無從得知，記為'1970-01-01T00:00:00.000Z'，帶此值之單位不問isOpen而一律視為開放中(每輪重取並回報，至新回應涵蓋全部舊鍵或使用者處置)。
+設定不合即reject固定訊息(不帶值)，指明不合之鍵；root為純空白或含純空白段者亦拒絕，先於任何建夾與請求。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用(endpointExact為true者照所給之路徑，不補結尾斜線；適用於本次之全部來源)。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line922">line 922</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line960">line 960</a>
     </li></ul></dd>
     
 
@@ -7071,7 +7316,7 @@ console.log(res.status, res.nSaved)</code></pre>
                 </td>
             
 
-            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }</p></td>
+            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線，須與readEndpoint之settings.exact一致), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }</p></td>
         </tr>
 
     
@@ -7137,7 +7382,7 @@ console.log(res.status, res.nSaved)</code></pre>
 
         
 <div class="param-desc">
-    <p>resolve回傳結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }：status為'failed'(有失敗之單位)、'anomaly'(無失敗而有shrunk或notInResponse)、'saved'(有寫檔)或'upToDate'；stopped為本輪是否被停止(其後之單位未處理)；fd(含資料名稱之路徑)與haltedKeys(節制鍵，預設為主機)為結構欄位，使用端勿整份印入紀錄；added與changed為 <a href="n%E7%82%BA%E9%8D%B5%E6%95%B8%EF%BC%9Breplace%E4%B9%8Bchanged%E4%B9%8Bn%E7%82%BAnull%EF%BC%8C%E8%A1%A8%E7%A4%BA%E9%8D%B5%E6%9C%AA%E6%B8%9B%E8%80%8C%E6%9C%AC%E9%AB%94%E6%94%B9%E8%AE%8A">{ source, report, unit, n }</a>；failed為 <a href="request%E7%82%BA%E8%A9%B2%E5%A4%B1%E6%95%97%E6%89%80%E5%B1%AC%E4%B9%8Benv.fetch%E4%B9%8B%E5%BA%8F%E8%99%9F%E3%80%94%E6%9C%AC%E6%AC%A1%E5%91%BC%E5%8F%AB%E5%85%A7%E8%87%AA1%E8%B5%B7%E3%80%95%EF%BC%8C%E4%B8%80%E8%AB%8B%E6%B1%82%E4%BE%9B%E5%A4%9A%E5%96%AE%E4%BD%8D%E8%80%8C%E5%A4%B1%E6%95%97%E8%80%85%E5%90%84%E7%AD%86%E5%B8%B6%E5%90%8C%E4%B8%80%E5%BA%8F%E8%99%9F%EF%BC%9B%E9%9D%9E%E8%AB%8B%E6%B1%82%E4%B9%8B%E5%A4%B1%E6%95%97%E7%82%BAnull">{ source, report, unit, kind, httpStatus, attempts, request }</a>；missing為 [{ dataset, unit }]；shrunk為 [{ source, report, unit, nOld, nNew, nLost }]；notInResponse為 [{ source, report, unit, n }]；unavailable為 [{ source, report, unit }]</p>
+    <p>resolve回傳結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }：status為'failed'(有失敗之單位)、'anomaly'(無失敗而有shrunk或notInResponse)、'saved'(有寫檔)或'upToDate'；stopped為本輪是否被停止(其後之單位未處理)；fd(含資料名稱之路徑)與haltedKeys(節制鍵，預設為主機)為結構欄位，使用端勿整份印入紀錄；first與last為本輪寫入資料之單位(計入nSaved者)中最早與最晚之單位鍵，沒有者為null，只寫空回應之記號者不計(其數見nMarked)；added與changed為 <a href="n%E7%82%BA%E9%8D%B5%E6%95%B8%EF%BC%9Breplace%E4%B9%8Bchanged%E4%B9%8Bn%E7%82%BAnull%EF%BC%8C%E8%A1%A8%E7%A4%BA%E9%8D%B5%E6%9C%AA%E6%B8%9B%E8%80%8C%E6%9C%AC%E9%AB%94%E6%94%B9%E8%AE%8A">{ source, report, unit, n }</a>；failed為 <a href="request%E7%82%BA%E8%A9%B2%E5%A4%B1%E6%95%97%E6%89%80%E5%B1%AC%E4%B9%8Benv.fetch%E4%B9%8B%E5%BA%8F%E8%99%9F%E3%80%94%E6%9C%AC%E6%AC%A1%E5%91%BC%E5%8F%AB%E5%85%A7%E8%87%AA1%E8%B5%B7%E3%80%95%EF%BC%8C%E4%B8%80%E8%AB%8B%E6%B1%82%E4%BE%9B%E5%A4%9A%E5%96%AE%E4%BD%8D%E8%80%8C%E5%A4%B1%E6%95%97%E8%80%85%E5%90%84%E7%AD%86%E5%B8%B6%E5%90%8C%E4%B8%80%E5%BA%8F%E8%99%9F%EF%BC%9B%E9%9D%9E%E8%AB%8B%E6%B1%82%E4%B9%8B%E5%A4%B1%E6%95%97%E7%82%BAnull">{ source, report, unit, kind, httpStatus, attempts, request }</a>；missing為 [{ dataset, unit }]；shrunk為 [{ source, report, unit, nOld, nNew, nLost }]；notInResponse為 [{ source, report, unit, n }]；unavailable為 [{ source, report, unit }]</p>
 </div>
 
 
@@ -7180,7 +7425,7 @@ console.log(res.status, res.nSaved)</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line390">line 390</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line427">line 427</a>
     </li></ul></dd>
     
 
@@ -7410,7 +7655,7 @@ console.log(res.status, res.nSaved)</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line393">line 393</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line422">line 422</a>
     </li></ul></dd>
     
 
@@ -7568,7 +7813,7 @@ console.log(res.status, res.nSaved)</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line408">line 408</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line437">line 437</a>
     </li></ul></dd>
     
 
@@ -8053,7 +8298,7 @@ console.log(res.status, res.nSaved)</code></pre>
 
     
 
-    <h4 class="name" id="toEndpoint"><span class="type-signature"></span>toEndpoint<span class="signature">(v)</span><span class="type-signature"> &rarr; {String|null}</span></h4>
+    <h4 class="name" id="toEndpoint"><span class="type-signature"></span>toEndpoint<span class="signature">(v, settings<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {String|null}</span></h4>
 
     
 
@@ -8063,7 +8308,8 @@ console.log(res.status, res.nSaved)</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>將網址轉為使用之值：須為字串、以http://或https://接主機起首、不含空白、控制字元、反斜線、'?'、'#'、不含帳密且可解析；使用之值取自解析結果(來源加路徑，路徑補結尾之'/')，使檢查之值即使用之值。不合者回傳null。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>將網址轉為使用之值：須為字串、以http://或https://接主機起首、不含空白、控制字元、反斜線、'?'、'#'、不含帳密且可解析；使用之值取自解析結果(來源加路徑，路徑補結尾之'/')，使檢查之值即使用之值。不合者回傳null。
+settings.exact為true者不補結尾之'/'，有無皆照所給(供網址本身即為整個請求位址、其後只接查詢字串之來源)；只有主機而無路徑者依網址之定義其路徑為'/'。</p></li></ul></dd>
     
 
     
@@ -8129,6 +8375,8 @@ console.log(res.status, res.nSaved)</code></pre>
         <th>Type</th>
 
         
+        <th>Attributes</th>
+        
 
         
 
@@ -8155,10 +8403,122 @@ console.log(res.status, res.nSaved)</code></pre>
             </td>
 
             
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
 
             
 
             <td class="description last"><p>網址</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>settings</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>設定(程式常數；非一般物件或exact不為true者照預設)</p>
+                <h6>Properties</h6>
+                
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+        <th>Default</th>
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>exact</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Boolean</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>false</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>是否照所給使用而不補結尾之'/'</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
         </tr>
 
     
@@ -9119,7 +9479,7 @@ console.log(res.status, res.nSaved)</code></pre>
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 19:27:01 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 03:43:45 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

@@ -472,4 +472,108 @@ describe('api-unitsSettings', function() {
         assert.equal(envs.length, 0)
     })
 
+    it('同一資料夾之不同寫法(大小寫〔限Windows〕、結尾分隔、..、目錄連結)共用同一把鎖而依序存檔; 不同資料夾照舊並行; 回傳之fd與寫入路徑照所給', async function() {
+        //規格: SRC-UNIT-1(只改互斥之鍵)
+        let overlapOf = async (r1, r2) => {
+            let cur = 0
+            let max = 0
+            let a = adapterOf({
+                listUnits: async () => {
+                    cur++
+                    max = Math.max(max, cur)
+                    for (let i = 0; i < 5; i++) {
+                        await new Promise((resolve) => setImmediate(resolve))
+                    }
+                    cur--
+                    return { units: [{ key: D1 }], failed: [], pending: 0 }
+                }
+            })
+            let rs = await Promise.all([r1, r2].map((root) => save(a, { ...settingsOf('x'), root })))
+            assert.deepEqual(rs.map((r) => r.fd), [r1, r2], '回傳之fd照所給')
+            assert.equal(rs[0].nSaved + rs[1].nSaved + rs[0].nSkipped + rs[1].nSkipped, 2)
+            return max
+        }
+        let real = Object.getOwnPropertyDescriptor(process, 'platform')
+        let as = async (platform, fn) => {
+            Object.defineProperty(process, 'platform', { ...real, value: platform })
+            try {
+                return await fn()
+            }
+            finally {
+                Object.defineProperty(process, 'platform', real)
+            }
+        }
+        let p = (s) => path.join(fdRoot, 'lock', s)
+        assert.equal(await overlapOf(p('a'), p('b')), 2, '對照: 不同資料夾並行')
+        assert.equal(await overlapOf(p('c'), p('c')), 1)
+        assert.equal(await overlapOf(p('d'), `${p('d')}${path.sep}`), 1)
+        assert.equal(await overlapOf(p('e'), `${p('z')}${path.sep}..${path.sep}e`), 1)
+        assert.equal(await as('win32', () => overlapOf(p('Case1'), p('case1'))), 1, 'Windows不分大小寫')
+        assert.equal(await as('linux', () => overlapOf(p('Case2'), p('case2'))), 2, '其他平台之大小寫不視為相同(兩者皆尚不存在)')
+        fs.mkdirSync(p('real'), { recursive: true })
+        fs.symlinkSync(p('real'), p('link'), 'junction')
+        assert.equal(await overlapOf(p('real'), p('link')), 1, '連結與其目標為同一資料夾')
+        assert.ok(fs.existsSync(path.join(p('real'), 'demo', 'daily', `${D1}.head.json`)))
+        fs.unlinkSync(p('link'))
+    })
+
+    it('資料根目錄之實際位置取不到者(不存在之磁碟; 限Windows)照舊進行而回報寫檔失敗, 不因互斥之鍵而拋錯', async function() {
+        //規格: SRC-UNIT-1(取不到實際位置者以正規化之絕對路徑為鍵)
+        let drive = process.platform === 'win32' ? 'ZYXWVUT'.split('').find((c) => !fs.existsSync(`${c}:\\`)) : undefined
+        if (drive === undefined) {
+            this.skip()
+        }
+        let r = await save(adapterOf(), { ...settingsOf('x'), root: `${drive}:\\demo\\x` })
+        assert.equal(r.status, 'failed')
+        assert.deepEqual(r.failed.map((x) => [x.unit, x.kind]), [[D1, 'saveError'], [D2, 'saveError']])
+    })
+
+    it('endpointExact為true者網址照所給使用(有無結尾斜線皆不改), 不給者照舊補斜線; 無效之網址照拒; 非布林者以指明該鍵之訊息拒絕', async function() {
+        //規格: SRC-OPT-5、SRC-UNIT-12
+        let i = 0
+        for (let [v, over, want] of [
+            ['https://demo.example/fng', { endpointExact: true }, 'https://demo.example/fng'],
+            ['https://demo.example/fng/', { endpointExact: true }, 'https://demo.example/fng/'],
+            ['https://demo.example/fng', {}, 'https://demo.example/fng/'],
+            ['https://demo.example/fng', { endpointExact: false }, 'https://demo.example/fng/'],
+            ['https://demo.example/fng', { endpointExact: null }, 'https://demo.example/fng/'],
+        ]) {
+            let envs = []
+            let a = adapterOf({}, envs)
+            i++
+            let s = settingsOf(`exact${i}`, { endpoints: { demo: v }, ...over })
+            assert.equal((await save(a, s)).nSaved, 2)
+            assert.equal(JSON.parse(fs.readFileSync(path.join(s.root, 'demo', 'daily', `${D1}.head.json`), 'utf8')).endpoint, want, '表頭之端點為使用之值')
+            assert.equal((await save(a, s)).nSkipped, 2)
+            assert.equal((await runDownload(a, { endpoint: v, from: D1, to: D1, dataset: 'rows', run: rsOf(), ...over })).ok, true)
+            assert.deepEqual(envs.map((e) => e.endpoint), [want, want, want])
+        }
+        for (let v of ['https://demo.example/?q', 'https://u:p@demo.example/', '']) {
+            assert.equal(await messageOf(save(adapterOf(), settingsOf('exactx', { endpoints: { demo: v }, endpointExact: true }))), MSG_ENDPOINTS)
+            assert.equal(await messageOf(runDownload(adapterOf(), { endpoint: v, from: D1, to: D1, dataset: 'rows', run: rsOf(), endpointExact: true })), MSG_CTX_DOWNLOAD)
+        }
+        for (let v of ['yes', 1, {}]) {
+            assert.equal(await messageOf(save(adapterOf(), settingsOf('exactx', { endpointExact: v }))), 'invalid settings.endpointExact: must be a boolean')
+            assert.equal(await messageOf(runDownload(adapterOf(), { endpoint: URL1, from: D1, to: D1, dataset: 'rows', run: rsOf(), endpointExact: v })), 'invalid ctx.endpointExact: must be a boolean')
+        }
+        assert.ok(!fs.existsSync(path.join(fdRoot, 'exactx')))
+    })
+
+    it('資料根目錄為純空白、含純空白段者拒絕(存檔與讀取), 先於列單位與建夾; 段之前後帶空白而非純空白者不在此限', async function() {
+        //規格: SRC-UNIT-11、SRC-UNIT-12
+        let envs = []
+        let a = adapterOf({}, envs)
+        let seg = `${fdRoot}${path.sep}blank${path.sep}  ${path.sep}demo`
+        let before = fs.readdirSync(fdRoot)
+        for (let [root, tail] of [[seg, 'must not contain a blank path segment'], [`${fdRoot}${path.sep}\u3000`, 'must not contain a blank path segment'], ['  ', 'must be a non-blank string']]) {
+            assert.equal(await messageOf(save(a, { ...settingsOf('x'), root })), `invalid settings.root: ${tail}`)
+            assert.equal(await messageOf(runRead(a, { root, from: null, to: null, dataset: 'rows', codes: null })), `invalid ctx.root: ${tail}`)
+        }
+        assert.equal(await messageOf(save(a, { ...settingsOf('x'), root: '' })), 'invalid settings.root: must be an absolute path', '空字串之訊息不變')
+        assert.equal(await messageOf(runRead(a, { root: '', from: null, to: null, dataset: 'rows', codes: null })), MSG_CTX_READ)
+        assert.equal(envs.length, 0)
+        assert.deepEqual(fs.readdirSync(fdRoot), before, '未建任何資料夾')
+        assert.equal((await save(a, settingsOf('a b c'))).nSaved, 2, '段內含空白者照收')
+    })
+
 })

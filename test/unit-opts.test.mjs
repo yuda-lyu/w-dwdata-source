@@ -212,4 +212,88 @@ describe('unit-opts', function() {
         throwsNoValue(() => readRefetch(rdOf({ refetchDays: new Array(2) })), 'invalid opt.refetchDays[0]: must be a date string YYYY-MM-DD') //空洞視為無效元素
     })
 
+    it('onTrace給了而不是函數者視為未給, opt.debug為true時照其他鍵警告(不帶值); 未給、null與函數不警告', function() {
+        //規格: SRC-OPT-4(警告每行程同一套件、函數與鍵只印一次, 故各情形以不同之函數名)
+        let warnsOf = (fn, o) => {
+            let warns = []
+            let r = readRun(readerOf('w-dwdata-source', fn, { ...o, debug: true, funLog: (m) => warns.push(m) }, KEYS), DEF)
+            return [r.onTrace, warns]
+        }
+        let f = () => {}
+        assert.deepStrictEqual(warnsOf('traceBad', { onTrace: SECRET }), [null, ['[w-dwdata-source traceBad] invalid opt.onTrace: must be a function, using default null']])
+        assert.deepStrictEqual(warnsOf('traceNone', {}), [null, []])
+        assert.deepStrictEqual(warnsOf('traceNull', { onTrace: null }), [null, []])
+        let [got, warns] = warnsOf('traceOk', { onTrace: f })
+        assert.ok(got === f && warns.length === 0)
+        let quiet = []
+        let r = readRun(readerOf('w-dwdata-source', 'traceQuiet', { onTrace: 5, funLog: (m) => quiet.push(m) }, KEYS), DEF)
+        assert.deepStrictEqual([r.onTrace, quiet], [null, []], 'debug非true者不警告')
+    })
+
+    it('readerOf: debug晚於keys之全部鍵讀取, funLog只在debug為true時讀取(不論兩鍵於keys之位置); 各鍵只讀一次', function() {
+        //規格: SRC-OPT-1(dspec〈輸入參數之檢測機制〉V11)
+        let orderOf = (debug) => {
+            let order = []
+            let o = {}
+            for (let k of ['debug', 'funLog', 'userAgent', 'dayStart']) {
+                Object.defineProperty(o, k, {
+                    enumerable: true,
+                    get: () => {
+                        order.push(k)
+                        return k === 'debug' ? debug : undefined
+                    }
+                })
+            }
+            let rd = readerOf('w-dwdata-source', 'order', o, [...RUN_KEYS, 'dayStart'])
+            readRun(rd, DEF)
+            readDay(rd, 'dayStart')
+            return order
+        }
+        assert.deepStrictEqual(orderOf(true), ['userAgent', 'dayStart', 'debug', 'funLog'])
+        assert.deepStrictEqual(orderOf(false), ['userAgent', 'dayStart', 'debug'])
+        assert.ok(RUN_KEYS.includes('debug') && RUN_KEYS.includes('funLog'), '匯出之鍵清單不變')
+    })
+
+    it('exact為true者網址照所給使用(不補結尾之/), 預設不變; 無效值之拒絕不變; 設定不合即同步拋', function() {
+        //規格: SRC-OPT-5
+        let D = 'https://d.example/api'
+        assert.strictEqual(toEndpoint(D, { exact: true }), D)
+        assert.strictEqual(toEndpoint(`${D}/`, { exact: true }), `${D}/`)
+        assert.strictEqual(toEndpoint('HTTP://A.example:80/x', { exact: true }), 'http://a.example/x', '仍取自解析結果')
+        assert.strictEqual(toEndpoint('https://a.example', { exact: true }), 'https://a.example/', '只有主機者之路徑為/')
+        assert.deepStrictEqual([D].map(toEndpoint), [`${D}/`], '第2引數為索引者(如map)照預設')
+        for (let v of ['https://u:p@a.example/', 'https://a.example/?q=1', 'https://a.example/#f', 'ftp://a.example/', '', null, 5]) {
+            assert.strictEqual(toEndpoint(v, { exact: true }), null)
+        }
+        let one = (o, ...s) => readEndpoint(rdOf(o), D, ...s)
+        assert.deepStrictEqual([one(undefined, { exact: true }), one({ endpoint: 'http://127.0.0.1:9/m' }, { exact: true }), one({ endpoint: 'http://127.0.0.1:9/m/' }, { exact: true })], [D, 'http://127.0.0.1:9/m', 'http://127.0.0.1:9/m/'])
+        for (let s of [undefined, null, {}, { exact: undefined }, { exact: null }, { exact: false }]) {
+            assert.strictEqual(one({ endpoint: 'http://127.0.0.1:9/m' }, s), 'http://127.0.0.1:9/m/')
+        }
+        throwsNoValue(() => one({ endpoint: `https://h.example/?k=${SECRET}` }, { exact: true }), 'invalid opt.endpoint: must be an http or https URL without credentials, query, fragment or spaces')
+        let defs = { a: 'https://a.example/x', b: 'https://b.example/y' }
+        assert.deepStrictEqual(readEndpoints(rdOf({ endpoint: { b: 'http://127.0.0.1:7/z' } }), defs, { exact: true }), { a: 'https://a.example/x', b: 'http://127.0.0.1:7/z' })
+        assert.deepStrictEqual(readEndpoints(rdOf({ endpoint: { b: 'http://127.0.0.1:7/z' } }), defs), { a: 'https://a.example/x/', b: 'http://127.0.0.1:7/z/' })
+        for (let fn of [(s) => one(undefined, s), (s) => readEndpoints(rdOf(undefined), defs, s)]) {
+            throwsNoValue(() => fn({ exact: 'yes' }), 'invalid settings.exact: must be a boolean')
+            throwsNoValue(() => fn(5), 'invalid settings: must be a readable object')
+        }
+    })
+
+    it('fdData為純空白、含純空白段者: 寫入函數即拒; 讀取函數視為無效而改用預設(debug時警告)', function() {
+        //規格: SRC-OPT-6
+        for (let v of ['   ', '\u3000']) {
+            throwsNoValue(() => readFdWrite(rdOf({ fdData: v })), 'invalid opt.fdData: must be a non-blank string')
+        }
+        for (let v of ['./a/  /b', 'a\\ \\b', './  ']) {
+            throwsNoValue(() => readFdWrite(rdOf({ fdData: v })), 'invalid opt.fdData: must not contain a blank path segment')
+        }
+        assert.strictEqual(readFdWrite(rdOf({ fdData: './my data/x' })), './my data/x')
+        let warns = []
+        let read = (fn, v) => readFdRead(readerOf('w-dwdata-source', fn, { fdData: v, debug: true, funLog: (m) => warns.push(m) }, KEYS))
+        assert.deepStrictEqual([read('blank', '   '), read('blankSeg', './a/  /b'), read('inner', './my data/x')], ['./data', './data', './my data/x'])
+        let desc = 'invalid opt.fdData: must be a non-blank string without blank path segments or NUL characters, using default \'./data\''
+        assert.deepStrictEqual(warns, [`[w-dwdata-source blank] ${desc}`, `[w-dwdata-source blankSeg] ${desc}`])
+    })
+
 })
