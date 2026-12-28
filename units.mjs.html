@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#snapReq">snapReq</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
     
 </nav>
 
@@ -52,9 +52,9 @@ import pmKeyMutex from 'wsemi/src/pmKeyMutex.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import isday from 'wsemi/src/isday.mjs'
 import { takeTimers, isStopped } from './timers.mjs'
-import { KINDS, createRequester, keyOfUrl } from './request.mjs'
+import { KINDS, createRequester, keyOfUrl, snapReq } from './request.mjs'
 import { isAdapter, hasBuckets } from './adapter.mjs'
-import { toEndpoint, showCode, showId } from './opts.mjs'
+import { RUN_KEYS, toEndpoint, showCode, showId } from './opts.mjs'
 import { unitFiles, readUnit, makeHead, writeUnit, writeHead } from './unitStore.mjs'
 
 
@@ -69,6 +69,50 @@ let EMPTY_CLASSES = ['closed', 'notListed', 'unconfirmed', 'transient', 'outOfWi
 
 //REQ_KINDS, obtain可原樣回傳之請求失敗之kind(env.fetch之結果)
 let REQ_KINDS = new Set([...KINDS, 'notRequested', 'stopped', 'invalidRequest'])
+
+
+//isReqFail, obtain之回傳是否為env.fetch之失敗結果(原樣傳回者必帶attempts; 不合契約者由呼叫端歸'obtainError'): 存檔與下載共用
+let isReqFail = (o) => REQ_KINDS.has(o.kind) &amp;&amp; o.kind !== 'ok' &amp;&amp; o.kind !== 'empty' &amp;&amp; Number.isSafeInteger(o.attempts)
+
+
+//snapOf, 取物件所列各鍵之快照(各讀一次; 其後改動原物件不影響); 非一般物件或讀取拋錯回傳null
+let snapOf = (o, keys) => {
+    try {
+        if (!isPlainObj(o)) {
+            return null
+        }
+        let r = {}
+        for (let k of keys) {
+            r[k] = o[k]
+        }
+        return r
+    }
+    catch (err) {
+        return null
+    }
+}
+
+
+//copyIf, 逐一檢測元素並複製陣列(空洞為undefined, 同受檢測; 首個不合即止); 非陣列、有不合者或讀取拋錯回傳null
+let copyIf = (v, ok) => {
+    try {
+        if (!Array.isArray(v)) {
+            return null
+        }
+        let r = []
+        for (let i = 0; i &lt; v.length; i++) {
+            let e = v[i]
+            if (!ok(e)) {
+                return null
+            }
+            r.push(e)
+        }
+        return r
+    }
+    catch (err) {
+        return null
+    }
+}
 
 
 //mutex, 同一行程內同一報表資料夾之存檔互斥
@@ -235,17 +279,12 @@ let runFetch = async (run, adapter, unitKey, req, classify, opt) => {
     catch (err) {
         label = null
     }
-    let key = null
-    try {
-        key = keyOfUrl(adapter.gateKeyOf, req.url)
-    }
-    catch (err) {
-        key = null
-    }
+    let q = snapReq(req) //節制鍵與送出用同一份值
+    let key = q === null ? null : keyOfUrl(adapter.gateKeyOf, q.url)
     if (run.haltedSources.has(adapter.source) || (key !== null &amp;&amp; run.haltedKeys.has(key))) {
         return { kind: 'notRequested', httpStatus: null, code: null, attempts: 0, halted: true, haltScope: run.haltedSources.has(adapter.source) ? 'source' : 'key', key, result: null, body: null, request, fetchedAt }
     }
-    let r = await requesterOf(run, adapter).fetch(req, classify, run.signal)
+    let r = await requesterOf(run, adapter).fetch(q, classify, run.signal)
     r = { ...r, request, fetchedAt }
     run.attempts += r.attempts
     if (r.attempts > 0) {
@@ -396,7 +435,7 @@ let bucketOfSafe = (adapter, key) => {
 
 
 /**
- * 逐單位補抓並存檔(內部使用；供runSave)：同一報表資料夾以互斥序列化。
+ * 逐單位補抓並存檔(內部使用；供runSave)：同一報表資料夾以互斥序列化；等候期間已停止者不列單位。
  *
  * @async
  * @function saveAdapter
@@ -408,7 +447,12 @@ let bucketOfSafe = (adapter, key) => {
  */
 let saveAdapter = (run, g, s, res) => {
     let key = path.join(s.root, g.adapter.source, ...g.adapter.dir)
-    return mutex(key, () => saveAdapterCore(run, g, s, res))
+    return mutex(key, async () => {
+        if (isStopped(run.signal)) {
+            return
+        }
+        await saveAdapterCore(run, g, s, res)
+    })
 }
 
 
@@ -884,7 +928,7 @@ let saveAdapterCore = async (run, g, s, res) => {
             continue
         }
 
-        if (REQ_KINDS.has(o.kind) &amp;&amp; o.kind !== 'ok' &amp;&amp; o.kind !== 'empty' &amp;&amp; Number.isSafeInteger(o.attempts)) {
+        if (isReqFail(o)) {
             fail(u.key, o.kind, { httpStatus: Number.isSafeInteger(o.httpStatus) ? o.httpStatus : null, attempts: o.attempts, request: requestOf(run, o) })
             continue
         }
@@ -910,25 +954,27 @@ let rowsOfSafe = (adapter, parsed, dataset, range) => {
 let isDayOrNull = (v) => v === null || isday(v)
 
 
-//checkRunSettings, 執行參數(readRun之回傳)之形狀
-let isRunSettings = (rs) => {
-    let i31 = (v) => Number.isSafeInteger(v) &amp;&amp; v >= 0 &amp;&amp; v &lt;= 2147483647
-    return isPlainObj(rs) &amp;&amp;
+//runSettingsOf, 執行參數(readRun之回傳)之快照; 形狀不合回傳null
+let runSettingsOf = (v) => {
+    let i31 = (n) => Number.isSafeInteger(n) &amp;&amp; n >= 0 &amp;&amp; n &lt;= 2147483647
+    let rs = snapOf(v, RUN_KEYS)
+    let ok = rs !== null &amp;&amp;
         i31(rs.retryTimes) &amp;&amp; i31(rs.timeRetry) &amp;&amp; i31(rs.timeRetryMax) &amp;&amp; i31(rs.timeRequestGap) &amp;&amp;
         Number.isSafeInteger(rs.timeRequest) &amp;&amp; rs.timeRequest >= 1 &amp;&amp; rs.timeRequest &lt;= 300000 &amp;&amp;
         Number.isSafeInteger(rs.netFailTimes) &amp;&amp; Number.isSafeInteger(rs.timeGrace) &amp;&amp; rs.timeGrace >= 0 &amp;&amp; typeof rs.useShowLog === 'boolean' //timeGrace與readRun一致為非負(R5)
+    return ok ? rs : null
 }
 
 
 /**
  * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(壞檔、只有本體、完整解析不過者)且非可作基準之資料、亦非只有端點不同之合格記號，而本輪無資料可寫(空回應)者：不寫記號、不動原檔，記入failed(kind為'unrepaired')。已存資料(含可作基準者)之單位而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))；'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)；以上皆以上述之unrepaired為先。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
  * 本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)。
- * 設定不合即reject固定訊息(不帶值)。
+ * 設定不合即reject固定訊息(不帶值)，指明不合之鍵。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用。
  *
  * @async
  * @function runSave
  * @param {Array} groups - [{ adapter(defineAdapter之回傳), datasets(該鉤子之datasets之子集，非空) }]
- * @param {Object} settings - { root(資料名稱之資料夾之絕對路徑，即&lt;fdData>/&lt;name>), endpoints({ 來源代號: 網址 }), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }
+ * @param {Object} settings - { root(資料名稱之資料夾之絕對路徑，即&lt;fdData>/&lt;name>), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }
  * @param {Object} [signal=null] - { stopped(), onStop(cb), onTrace }(createSync之各輪所給；signal帶onTrace者取代settings.run.onTrace，故經createSync時觀察回調須給createSync)
  * @returns {Promise} resolve回傳結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }：status為'failed'(有失敗之單位)、'anomaly'(無失敗而有shrunk或notInResponse)、'saved'(有寫檔)或'upToDate'；stopped為本輪是否被停止(其後之單位未處理)；fd(含資料名稱之路徑)與haltedKeys(節制鍵，預設為主機)為結構欄位，使用端勿整份印入紀錄；added與changed為 [{ source, report, unit, n }](n為鍵數；replace之changed之n為null，表示鍵未減而本體改變)；failed為 [{ source, report, unit, kind, httpStatus, attempts, request }](request為該失敗所屬之env.fetch之序號〔本次呼叫內自1起〕，一請求供多單位而失敗者各筆帶同一序號；非請求之失敗為null)；missing為 [{ dataset, unit }]；shrunk為 [{ source, report, unit, nOld, nNew, nLost }]；notInResponse為 [{ source, report, unit, n }]；unavailable為 [{ source, report, unit }]
  * @example
@@ -945,38 +991,52 @@ let runSave = async (groups, settings, signal = null) => {
         throw new Error('invalid groups: must be a non-empty array of { adapter, datasets }')
     }
     let gs = Array.from(groups).map((g, i) => {
-        if (!isPlainObj(g) || !isAdapter(g.adapter) || !Array.isArray(g.datasets) || g.datasets.length &lt; 1 || !g.datasets.every((d) => g.adapter.datasets.includes(d))) {
+        let q = snapOf(g, ['adapter', 'datasets'])
+        let datasets = q !== null &amp;&amp; isAdapter(q.adapter) ? copyIf(q.datasets, (d) => q.adapter.datasets.includes(d)) : null
+        if (datasets === null || datasets.length &lt; 1) {
             throw new Error(`invalid groups[${i}]: must be { adapter, datasets } with an adapter from defineAdapter and a non-empty subset of its datasets`)
         }
-        return { adapter: g.adapter, datasets: Array.from(g.datasets) }
+        return { adapter: q.adapter, datasets }
     })
-    if (!isPlainObj(settings)) {
+    let s = snapOf(settings, ['root', 'endpoints', 'from', 'to', 'refetchDays', 'refetchRecent', 'recheckMissing', 'run', 'timers'])
+    if (s === null) {
         throw new Error('invalid settings: must be a readable object')
     }
-    let s = settings
     if (typeof s.root !== 'string' || !path.isAbsolute(s.root)) {
         throw new Error('invalid settings.root: must be an absolute path')
     }
-    if (!isPlainObj(s.endpoints)) {
-        throw new Error('invalid settings.endpoints: must be an object of URLs keyed by source')
-    }
-    for (let g of gs) {
-        if (toEndpoint(s.endpoints[g.adapter.source]) !== s.endpoints[g.adapter.source]) {
-            throw new Error('invalid settings.endpoints: must be an object of URLs keyed by source')
+    let sources = [...new Set(gs.map((g) => g.adapter.source))]
+    let endpoints = snapOf(s.endpoints, sources)
+    if (endpoints !== null) {
+        for (let k of sources) {
+            endpoints[k] = toEndpoint(endpoints[k]) //使用正規化之值(與readEndpoint一致)
         }
     }
-    if (!isDayOrNull(s.from) || !isDayOrNull(s.to)) {
-        throw new Error('invalid settings.from: must be a date string YYYY-MM-DD or null')
+    if (endpoints === null || sources.some((k) => endpoints[k] === null)) {
+        throw new Error('invalid settings.endpoints: must be an object of URLs keyed by source')
     }
-    if (!Array.isArray(s.refetchDays) || !s.refetchDays.every(isday) || !Number.isSafeInteger(s.refetchRecent) || s.refetchRecent &lt; 0 || typeof s.recheckMissing !== 'boolean') {
+    for (let k of ['from', 'to']) {
+        if (!isDayOrNull(s[k])) {
+            throw new Error(`invalid settings.${k}: must be a date string YYYY-MM-DD or null`)
+        }
+    }
+    let refetchDays = copyIf(s.refetchDays, isday)
+    if (refetchDays === null) {
         throw new Error('invalid settings.refetchDays: must be the result of readRefetch')
     }
-    if (!isRunSettings(s.run)) {
+    if (!Number.isSafeInteger(s.refetchRecent) || s.refetchRecent &lt; 0) {
+        throw new Error('invalid settings.refetchRecent: must be a non-negative integer')
+    }
+    if (typeof s.recheckMissing !== 'boolean') {
+        throw new Error('invalid settings.recheckMissing: must be a boolean')
+    }
+    let rs = runSettingsOf(s.run)
+    if (rs === null) {
         throw new Error('invalid settings.run: must be the result of readRun')
     }
     let timers = takeTimers(s.timers, 'settings.timers')
-    let run = newRun(s.run, timers, signal)
-    let ss = { root: s.root, endpoints: s.endpoints, from: s.from, to: s.to, refetchDays: s.refetchDays, refetchRecent: s.refetchRecent, recheckMissing: s.recheckMissing }
+    let run = newRun(rs, timers, signal)
+    let ss = { root: s.root, endpoints, from: s.from, to: s.to, refetchDays, refetchRecent: s.refetchRecent, recheckMissing: s.recheckMissing }
     let res = {
         status: 'failed',
         stopped: false,
@@ -1003,7 +1063,7 @@ let runSave = async (groups, settings, signal = null) => {
         notInResponse: [],
         unavailable: [],
     }
-    if (s.run.useShowLog) {
+    if (rs.useShowLog) {
         console.log(`get [${gs.map((g) => `${g.adapter.source}/${g.adapter.report}`).join(', ')}] start`)
     }
     for (let g of gs) {
@@ -1028,7 +1088,7 @@ let runSave = async (groups, settings, signal = null) => {
     else {
         res.status = res.nSaved + res.nMarked > 0 ? 'saved' : 'upToDate'
     }
-    if (s.run.useShowLog) {
+    if (rs.useShowLog) {
         console.log(`get [${gs.map((g) => `${g.adapter.source}/${g.adapter.report}`).join(', ')}] finish, saved[${res.nSaved}] marked[${res.nMarked}] skipped[${res.nSkipped}] unchanged[${res.nUnchanged}] pending[${res.nPending}] failed[${res.failed.length}] shrunk[${res.shrunk.length}] notInResponse[${res.notInResponse.length}]`)
     }
     return res
@@ -1036,25 +1096,28 @@ let runSave = async (groups, settings, signal = null) => {
 
 
 /**
- * 下載範圍內各單位之資料(不存檔)：依listUnits列單位(fdSource為null)，逐單位經obtain取得(env.needed為全部單位，可一請求取多單位)，以checkStored驗後取rowsOf(parsed, dataset, { from, to })；空回應之單位不產生列；任一單位失敗(含列舉失敗、停抓)即停止並回傳ok為false(kind為該失敗之分類；obtain回 { kind: 'invalid' } 者為'invalid'，與runSave一致)。設定不合即reject固定訊息。
+ * 下載範圍內各單位之資料(不存檔)：依listUnits列單位(fdSource為null)，逐單位經obtain取得(env.needed為全部單位，可一請求取多單位)，以checkStored驗後取rowsOf(parsed, dataset, { from, to })；空回應之單位不產生列；任一單位失敗(含列舉失敗、停抓)即停止並回傳ok為false(kind為該失敗之分類；obtain回 { kind: 'invalid' } 者為'invalid'；請求之分類而缺attempts者非原樣傳回之結果，為'obtainError'；與runSave一致)。設定不合即reject固定訊息；ctx於呼叫時取快照，其後改動不影響本次。
  *
  * @async
  * @function runDownload
  * @param {Object} adapter - defineAdapter之回傳
- * @param {Object} ctx - { endpoint, from, to(日期), dataset, run(readRun之回傳), timers(選用) }
+ * @param {Object} ctx - { endpoint(同readEndpoint之規則，正規化後使用), from, to(日期), dataset, run(readRun之回傳), timers(選用) }
  * @param {Object} [signal=null] - { stopped(), onStop(cb) }
  * @returns {Promise} resolve回傳 { ok, rows, kind }(rows依單位鍵遞增；失敗時rows為null、kind為失敗之分類)
  */
-let runDownload = async (adapter, ctx, signal = null) => {
+let runDownload = async (adapter, _ctx, signal = null) => {
     if (!isAdapter(adapter)) {
         throw new Error('invalid adapter: must be a result of defineAdapter')
     }
-    if (!isPlainObj(ctx) || toEndpoint(ctx.endpoint) !== ctx.endpoint || !isday(ctx.from) || !isday(ctx.to) || !adapter.datasets.includes(ctx.dataset) || !isRunSettings(ctx.run)) {
+    let ctx = snapOf(_ctx, ['endpoint', 'from', 'to', 'dataset', 'run', 'timers'])
+    let endpoint = ctx === null ? null : toEndpoint(ctx.endpoint)
+    let rs = ctx === null ? null : runSettingsOf(ctx.run)
+    if (endpoint === null || rs === null || !isday(ctx.from) || !isday(ctx.to) || !adapter.datasets.includes(ctx.dataset)) {
         throw new Error('invalid ctx: must be { endpoint, from, to, dataset, run }')
     }
     let timers = takeTimers(ctx.timers, 'ctx.timers')
-    let run = newRun(ctx.run, timers, signal)
-    let base = { from: ctx.from, to: ctx.to, endpoint: ctx.endpoint, fdSource: null, cache: new Map(), needed: Object.freeze([]), forceDays: Object.freeze([]), stored: new Map(), readStored: async () => null } //下載不讀已存之檔: stored恆null
+    let run = newRun(rs, timers, signal)
+    let base = { from: ctx.from, to: ctx.to, endpoint, fdSource: null, cache: new Map(), needed: Object.freeze([]), forceDays: Object.freeze([]), stored: new Map(), readStored: async () => null } //下載不讀已存之檔: stored恆null
     let lu = null
     try {
         lu = await listOf(run, adapter, base)
@@ -1087,25 +1150,25 @@ let runDownload = async (adapter, ctx, signal = null) => {
             if (isPlainObj(o) &amp;&amp; o.kind === 'ok') {
                 k = 'invalidBody'
             }
-            else if (isPlainObj(o) &amp;&amp; typeof o.kind === 'string' &amp;&amp; (REQ_KINDS.has(o.kind) || o.kind === 'invalid')) {
+            else if (isPlainObj(o) &amp;&amp; (o.kind === 'invalid' || isReqFail(o))) {
                 k = o.kind
             }
             return { ok: false, rows: null, kind: k }
         }
-        let head = makeHead(o.body, { source: adapter.source, report: adapter.report, unit: u.key, state: 'data', fmt: adapter.fmt, endpoint: ctx.endpoint, fetchedAt: new Date(timers.now()).toISOString() })
+        let head = makeHead(o.body, { source: adapter.source, report: adapter.report, unit: u.key, state: 'data', fmt: adapter.fmt, endpoint, fetchedAt: new Date(timers.now()).toISOString() })
         let ck = safeCheck(adapter, o.body, head, u, null)
         if (!ck.ok) {
             return { ok: false, rows: null, kind: 'invalidBody' }
         }
-        let rs = rowsOfSafe(adapter, ck.parsed, ctx.dataset, { from: ctx.from, to: ctx.to })
-        if (rs === null) {
+        let got = rowsOfSafe(adapter, ck.parsed, ctx.dataset, { from: ctx.from, to: ctx.to })
+        if (got === null) {
             return { ok: false, rows: null, kind: 'rowsError' }
         }
-        for (let r of rs) {
+        for (let r of got) {
             rows.push(r)
         }
-        if (ctx.run.useShowLog) {
-            console.log(`get ${adapter.source} ${ctx.dataset} unit[${showId(u.key)}] rows[${rs.length}]`)
+        if (rs.useShowLog) {
+            console.log(`get ${adapter.source} ${ctx.dataset} unit[${showId(u.key)}] rows[${got.length}]`)
         }
     }
     return { ok: true, rows, kind: '' }
@@ -1113,7 +1176,7 @@ let runDownload = async (adapter, ctx, signal = null) => {
 
 
 /**
- * 讀取已存之單位(不連網；非同步逐檔讀取)：列出&lt;root>/&lt;source>/&lt;dir...>(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。
+ * 讀取已存之單位(不連網；非同步逐檔讀取)：列出&lt;root>/&lt;source>/&lt;dir...>(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；無分桶之報表〔未給bucketOf〕不讀根層之子資料夾；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。ctx(含codes為Set者之內容)於呼叫時取快照，其後改動不影響本次。
  *
  * @async
  * @function runRead
@@ -1121,12 +1184,17 @@ let runDownload = async (adapter, ctx, signal = null) => {
  * @param {Object} ctx - { root(資料名稱之資料夾之絕對路徑), from, to(日期或null), dataset, codes(交checkStored，null為全部) }
  * @returns {Promise} resolve回傳 { rows, missing }
  */
-let runRead = async (adapter, ctx) => {
+let runRead = async (adapter, _ctx) => {
     if (!isAdapter(adapter)) {
         throw new Error('invalid adapter: must be a result of defineAdapter')
     }
-    if (!isPlainObj(ctx) || typeof ctx.root !== 'string' || !path.isAbsolute(ctx.root) || !isDayOrNull(ctx.from) || !isDayOrNull(ctx.to) || !adapter.datasets.includes(ctx.dataset)) {
+    let ctx = snapOf(_ctx, ['root', 'from', 'to', 'dataset', 'codes'])
+    if (ctx === null || typeof ctx.root !== 'string' || !path.isAbsolute(ctx.root) || !isDayOrNull(ctx.from) || !isDayOrNull(ctx.to) || !adapter.datasets.includes(ctx.dataset)) {
         throw new Error('invalid ctx: must be { root, from, to, dataset, codes }')
+    }
+    let codes = ctx.codes === undefined ? null : ctx.codes
+    if (codes instanceof Set &amp;&amp; Object.getPrototypeOf(codes) === Set.prototype) {
+        codes = new Set(codes)
     }
     let fdSource = path.join(ctx.root, adapter.source)
     let dir = path.join(fdSource, ...adapter.dir)
@@ -1229,7 +1297,7 @@ let runRead = async (adapter, ctx) => {
                 throw errFolder(t)
             }
         }
-        else if (t === 'dir') {
+        else if (t === 'dir' &amp;&amp; bucketed) {
             let names = null
             try {
                 names = await fs.promises.readdir(path.join(dir, e.name), { withFileTypes: true })
@@ -1259,7 +1327,6 @@ let runRead = async (adapter, ctx) => {
         let u = Object.freeze({ key: f.key })
         let files = unitFiles(fdSource, adapter.dir, f.bucket, f.key)
         let want = { source: adapter.source, report: adapter.report, unit: f.key, fmt: adapter.fmt }
-        let codes = ctx.codes === undefined ? null : ctx.codes
         let ex = null
         let ck = { ok: false }
         for (let i = 0; i &lt; 2 &amp;&amp; !ck.ok; i++) {
@@ -1315,7 +1382,7 @@ export { MARKS, EMPTY_CLASSES, newRun, runFetch, makeEnv, runSave, runDownload, 
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 07:05:33 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 19:27:01 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

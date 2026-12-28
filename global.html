@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#snapReq">snapReq</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
     
 </nav>
 
@@ -232,13 +232,13 @@ console.log(realTimers.mono() - t0 >= 9)
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>取得對某鍵送出一個請求之許可(內部使用)：依序(同鍵之並行呼叫依呼叫之次序)等待——①冷卻(來源或鍵之blockedUntil)：剩餘不超過maxWaitBlocked者等待，超過者不等、回傳blocked；②在途數低於上限；③距同鍵上次送出已過max(本次gap, 上次gap)毫秒。等待期間signal停止即回傳stopped。取得者須於回應收完(或失敗)後呼叫release一次。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>取得對某鍵送出一個請求之許可(內部使用)：依序(同鍵之並行呼叫依呼叫之次序)等待——①冷卻(來源或鍵之blockedUntil)：剩餘不超過maxWaitBlocked者等待，超過者不等、回傳blocked；②在途數低於上限；③距同鍵上次送出已過max(本次gap, 上次gap)毫秒。等待期間(含排隊中，前面之呼叫者尚未取得許可者)signal停止即回傳stopped，不影響其他呼叫者之次序。取得者須於回應收完(或失敗)後呼叫release一次。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="gate.mjs.html">gate.mjs</a>, <a href="gate.mjs.html#line104">line 104</a>
+        <a href="gate.mjs.html">gate.mjs</a>, <a href="gate.mjs.html#line96">line 96</a>
     </li></ul></dd>
     
 
@@ -468,7 +468,7 @@ console.log(realTimers.mono() - t0 >= 9)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="gate.mjs.html">gate.mjs</a>, <a href="gate.mjs.html#line178">line 178</a>
+        <a href="gate.mjs.html">gate.mjs</a>, <a href="gate.mjs.html#line192">line 192</a>
     </li></ul></dd>
     
 
@@ -675,7 +675,7 @@ console.log(realTimers.mono() - t0 >= 9)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line356">line 356</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line359">line 359</a>
     </li></ul></dd>
     
 
@@ -810,7 +810,7 @@ console.log(realTimers.mono() - t0 >= 9)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line370">line 370</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line373">line 373</a>
     </li></ul></dd>
     
 
@@ -969,7 +969,7 @@ console.log(realTimers.mono() - t0 >= 9)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line202">line 202</a>
+        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line274">line 274</a>
     </li></ul></dd>
     
 
@@ -1150,13 +1150,14 @@ console.log(realTimers.mono() - t0 >= 9)
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>建立請求端(工廠；設定給了而無效即同步拋固定訊息，不帶值)。請求端之fetch為底層之唯一請求入口：每次送出(含重試)前經以鍵節制(gateKeyOf，預設為主機；同鍵之間隔取前後兩者之較大者、同鍵在途上限inflight)；冷卻中之鍵或來源，剩餘不超過retry.timeRetryMax者等待，超過者不送出(回傳kind為'notRequested'、halted為true)。
 回應之分類：先經settings.classifyStatus(status, headers, body)(選用；回傳非null者採用，可帶halt)，再經通用之HTTP分類，HTTP 2xx者交fetch之classify(body, response)：其回傳 { kind, retry, halt, code, result }，kind為'ok'、'empty'(來源回無資料；不重試)、'invalidResponse'(重試)、'unknownFormat'或'badRequest'(不重試)等；classify拋錯歸'unknownFormat'。classify只驗回應之形狀(非預期之頁面、結構不符)：逐列之內容檢核宜於來源之obtain以 { kind: 'invalid' } 回報(只該單位失敗)，不宜歸'invalidResponse'——後者用盡重試即停抓同鍵，一個決定性之壞列會停掉同主機之全部報表。
-重試：第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429或503附Retry-After者改等其值(並設同鍵之冷卻)，超過timeRetryMax者不再重試(429另停抓)。分類帶halt('key'或'source')者立即停抓；429、403或invalidResponse用盡重試者停抓('key')。停抓即設冷卻(Retry-After之值，無則timeHaltCooldown；至多24小時)，行程內跨輪有效、到期解除。signal停止者於送出前與等待中生效(回傳kind為'stopped')。redirect為'sameOrigin'時同一次送出內之跟隨不另經節制(已知限制)。</p></li></ul></dd>
+請求之req為 { url, method, headers, body }：method為'GET'或'POST'(不分大小寫，未給為'GET')，headers為一般物件，body為字串(只用於POST；GET給非空之本體為不合)；選填之欄為null者視為未給。呼叫時即取各欄之值(各讀一次)，其後改動req不影響重試之送出。req或classify不合者不送出，回傳kind為'invalidRequest'、code為不合之欄('request'〔req本身或url〕、'method'、'headers'、'body'、'classify')，不reject。
+重試：第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429或503附Retry-After者改等其值(並設同鍵之冷卻)，超過timeRetryMax者不再重試(429另停抓)。分類帶halt('key'或'source')者立即停抓；429、403或invalidResponse用盡重試者停抓('key')。停抓即設冷卻(Retry-After之值，無則timeHaltCooldown；至多24小時)，行程內跨輪有效、到期解除。signal停止者於送出前、排隊中與等待中生效(回傳kind為'stopped')。redirect為'sameOrigin'時同一次送出內之跟隨不另經節制(已知限制)。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line328">line 328</a>
+        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line400">line 400</a>
     </li></ul></dd>
     
 
@@ -1833,7 +1834,7 @@ console.log(r.kind, r.attempts)</code></pre>
                 </td>
             
 
-            <td class="description last"><p>進度紀錄之輸出(msg) =&gt; {}</p></td>
+            <td class="description last"><p>進度紀錄之輸出(msg) =&gt; {}；其拋錯與非同步之拒絕皆忽略</p></td>
         </tr>
 
     
@@ -2276,7 +2277,7 @@ sc.stop()</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>定義來源之鉤子(工廠類：不合即同步拋固定訊息'invalid def...: must be ...'，不帶值；未列之鍵即拒)。鉤子：</p>
+    <dd class="tag-description"><ul class="dummy"><li><p>定義來源之鉤子(工廠類：不合即同步拋固定訊息'invalid def...: must be ...'，不帶值；未列之鍵即拒；選填之鉤子為null者視為未給)。鉤子：</p>
 <ul>
 <li>source：來源代號(英數與'.'、'-'、'_'，至多32字元；資料夾之一段、opt.endpoint之鍵)。dir：報表之資料夾段之陣列(1~8段，各段同source之規則)；報表名為dir以'/'接合。bucketOf(key)：單位鍵之分桶(資料夾名，同source之規則)或null(無分桶)，預設null。datasets：此報表所供之資料集名稱之非空陣列(同source之規則，不重複)。</li>
 <li>clock：{ dayOf(ms) → 'YYYY-MM-DD', midnightOf(day) → ms }(來源之時區；可用fixedOffsetClock)。fmt：本體之編碼之標籤(小寫英數與'.'、'+'、'-'，預設'raw'；只表編碼，解析器改版不改)。commit：'replace'(原樣快照；新鍵集須涵蓋舊鍵集才寫)或'merge'(正規化列；以穩定鍵合併，舊鍵保留)。keysOf(parsed)：本體之穩定鍵之陣列(字串，不重複)。mergeBodies(oldParsed, newParsed)：commit為'merge'者必給(為'replace'者不得給)，回傳 { body(合併後之本體Buffer), changed(同鍵而值改變之鍵之陣列) }。</li>
@@ -2466,7 +2467,7 @@ console.log(adapter.report, adapter.fmt)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="adapter.mjs.html">adapter.mjs</a>, <a href="adapter.mjs.html#line195">line 195</a>
+        <a href="adapter.mjs.html">adapter.mjs</a>, <a href="adapter.mjs.html#line196">line 196</a>
     </li></ul></dd>
     
 
@@ -2975,7 +2976,7 @@ console.log(new Date(c.midnightOf('2026-12-02')).toISOString())
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line239">line 239</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line278">line 278</a>
     </li></ul></dd>
     
 
@@ -3390,7 +3391,7 @@ console.log(new Date(c.midnightOf('2026-12-02')).toISOString())
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line89">line 89</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line133">line 133</a>
     </li></ul></dd>
     
 
@@ -5886,7 +5887,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line116">line 116</a>
+        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line191">line 191</a>
     </li></ul></dd>
     
 
@@ -5975,7 +5976,7 @@ console.log(parseRetryAfter('-5'))
 
             
 
-            <td class="description last"><p>請求 { method, url, headers, body }</p></td>
+            <td class="description last"><p>請求 { method('GET'或'POST'), url, headers(物件), body(字串；無則undefined) }(readReq正規化之值)</p></td>
         </tr>
 
     
@@ -6068,7 +6069,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="gate.mjs.html">gate.mjs</a>, <a href="gate.mjs.html#line193">line 193</a>
+        <a href="gate.mjs.html">gate.mjs</a>, <a href="gate.mjs.html#line207">line 207</a>
     </li></ul></dd>
     
 
@@ -6147,13 +6148,13 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>下載範圍內各單位之資料(不存檔)：依listUnits列單位(fdSource為null)，逐單位經obtain取得(env.needed為全部單位，可一請求取多單位)，以checkStored驗後取rowsOf(parsed, dataset, { from, to })；空回應之單位不產生列；任一單位失敗(含列舉失敗、停抓)即停止並回傳ok為false(kind為該失敗之分類；obtain回 { kind: 'invalid' } 者為'invalid'，與runSave一致)。設定不合即reject固定訊息。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>下載範圍內各單位之資料(不存檔)：依listUnits列單位(fdSource為null)，逐單位經obtain取得(env.needed為全部單位，可一請求取多單位)，以checkStored驗後取rowsOf(parsed, dataset, { from, to })；空回應之單位不產生列；任一單位失敗(含列舉失敗、停抓)即停止並回傳ok為false(kind為該失敗之分類；obtain回 { kind: 'invalid' } 者為'invalid'；請求之分類而缺attempts者非原樣傳回之結果，為'obtainError'；與runSave一致)。設定不合即reject固定訊息；ctx於呼叫時取快照，其後改動不影響本次。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line991">line 991</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1051">line 1051</a>
     </li></ul></dd>
     
 
@@ -6294,7 +6295,7 @@ console.log(parseRetryAfter('-5'))
                 </td>
             
 
-            <td class="description last"><p>{ endpoint, from, to(日期), dataset, run(readRun之回傳), timers(選用) }</p></td>
+            <td class="description last"><p>{ endpoint(同readEndpoint之規則，正規化後使用), from, to(日期), dataset, run(readRun之回傳), timers(選用) }</p></td>
         </tr>
 
     
@@ -6403,7 +6404,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line167">line 167</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line211">line 211</a>
     </li></ul></dd>
     
 
@@ -6730,13 +6731,13 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/&lt;dir...&gt;(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取已存之單位(不連網；非同步逐檔讀取)：列出<root>/<source>/&lt;dir...&gt;(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；無分桶之報表〔未給bucketOf〕不讀根層之子資料夾；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。ctx(含codes為Set者之內容)於呼叫時取快照，其後改動不影響本次。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1068">line 1068</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1131">line 1131</a>
     </li></ul></dd>
     
 
@@ -6914,13 +6915,13 @@ console.log(parseRetryAfter('-5'))
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(壞檔、只有本體、完整解析不過者)且非可作基準之資料、亦非只有端點不同之合格記號，而本輪無資料可寫(空回應)者：不寫記號、不動原檔，記入failed(kind為'unrepaired')。已存資料(含可作基準者)之單位而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))；'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)；以上皆以上述之unrepaired為先。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
 本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)。
-設定不合即reject固定訊息(不帶值)。</p></li></ul></dd>
+設定不合即reject固定訊息(不帶值)，指明不合之鍵。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line876">line 876</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line922">line 922</a>
     </li></ul></dd>
     
 
@@ -7070,7 +7071,7 @@ console.log(res.status, res.nSaved)</code></pre>
                 </td>
             
 
-            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), endpoints({ 來源代號: 網址 }), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }</p></td>
+            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }</p></td>
         </tr>
 
     
@@ -7173,13 +7174,13 @@ console.log(res.status, res.nSaved)</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>逐單位補抓並存檔(內部使用；供runSave)：同一報表資料夾以互斥序列化。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>逐單位補抓並存檔(內部使用；供runSave)：同一報表資料夾以互斥序列化；等候期間已停止者不列單位。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line351">line 351</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line390">line 390</a>
     </li></ul></dd>
     
 
@@ -7409,7 +7410,7 @@ console.log(res.status, res.nSaved)</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line390">line 390</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line393">line 393</a>
     </li></ul></dd>
     
 
@@ -7567,7 +7568,7 @@ console.log(res.status, res.nSaved)</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line405">line 405</a>
+        <a href="opts.mjs.html">opts.mjs</a>, <a href="opts.mjs.html#line408">line 408</a>
     </li></ul></dd>
     
 
@@ -7709,6 +7710,167 @@ console.log(res.status, res.nSaved)</code></pre>
 
     
 
+    <h4 class="name" id="snapReq"><span class="type-signature"></span>snapReq<span class="signature">(req)</span><span class="type-signature"> &rarr; {Object|null}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>取請求之快照(內部使用)：各欄只讀一次，headers為一般物件者複製，使其後之改動不影響已交付之請求。非一般物件或讀取拋錯回傳null。</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line69">line 69</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>req</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>呼叫端給之請求</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳 { method, url, headers, body } 或null</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+|
+
+<span class="param-type">null</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="takeTimers"><span class="type-signature"></span>takeTimers<span class="signature">(t, label)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -7719,7 +7881,7 @@ console.log(res.status, res.nSaved)</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>取timers之快照(內部使用)：未給(undefined)為realTimers；給了須合格，否則拋'invalid <label>: must be an object with functions now, mono, sleep, timeout and cancel'。快照之base為時基之識別(真時鐘為'real'，其他為呼叫端注入之物件本身)，供節制器分開不同時基之狀態；已取之快照原樣回傳(不再包一層，使同一注入物於多次呼叫、各層之請求端共用同一份節制與冷卻)。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>取timers之快照(內部使用)：未給(undefined或null)為realTimers；給了須合格，否則拋'invalid <label>: must be an object with functions now, mono, sleep, timeout and cancel'。快照之base為時基之識別(真時鐘為'real'，其他為呼叫端注入之物件本身)，供節制器分開不同時基之狀態；已取之快照原樣回傳(不再包一層，使同一注入物於多次呼叫、各層之請求端共用同一份節制與冷卻)。</p></li></ul></dd>
     
 
     
@@ -8957,7 +9119,7 @@ console.log(res.status, res.nSaved)</code></pre>
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 07:05:33 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 19:27:01 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

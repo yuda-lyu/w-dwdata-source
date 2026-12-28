@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#snapReq">snapReq</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
     
 </nav>
 
@@ -109,6 +109,81 @@ let hostOf = (u) => {
 }
 
 
+//isNone, 選填之值未給(undefined與null同)
+let isNone = (v) => v === undefined || v === null
+
+
+/**
+ * 取請求之快照(內部使用)：各欄只讀一次，headers為一般物件者複製，使其後之改動不影響已交付之請求。非一般物件或讀取拋錯回傳null。
+ *
+ * @function snapReq
+ * @param {*} req - 呼叫端給之請求
+ * @returns {Object|null} 回傳 { method, url, headers, body } 或null
+ */
+let snapReq = (req) => {
+    try {
+        if (!isPlainObj(req)) {
+            return null
+        }
+        let { method, url, headers, body } = req
+        return { method, url, headers: isPlainObj(headers) ? { ...headers } : headers, body }
+    }
+    catch (err) {
+        return null
+    }
+}
+
+
+//readReq, 請求之檢測與正規化: 合格者回傳 { q: { method('GET'或'POST'), url, headers(物件), body(字串, 無則undefined) } }; 不合者q為null, code為不合之欄('request'為請求本身或網址、'method'、'headers'、'body'); 無法照送者一律拒收, 不改送另一個請求
+let readReq = (req) => {
+    let bad = (code) => ({ q: null, code })
+    let r = snapReq(req)
+    if (r === null || typeof r.url !== 'string' || !/^https?:\/\//i.test(r.url) || originOf(r.url) === null) {
+        return bad('request')
+    }
+    let method = 'GET'
+    if (!isNone(r.method)) {
+        if (typeof r.method !== 'string' || !/^(?:get|post)$/i.test(r.method)) {
+            return bad('method')
+        }
+        method = r.method.toUpperCase()
+    }
+    if (!isNone(r.headers) &amp;&amp; !isPlainObj(r.headers)) {
+        return bad('headers')
+    }
+    if (!isNone(r.body) &amp;&amp; (typeof r.body !== 'string' || (method === 'GET' &amp;&amp; r.body !== ''))) {
+        return bad('body')
+    }
+    let body = method === 'POST' &amp;&amp; !isNone(r.body) ? r.body : undefined
+    return { q: { method, url: r.url, headers: isNone(r.headers) ? {} : r.headers, body } }
+}
+
+
+//mergeHeaders, 併成送出之標頭: 標頭名不分大小寫; 呼叫者未給Accept者補預設值, userAgent(null為不送)取代呼叫者所給之同名者
+let mergeHeaders = (given, userAgent) => {
+    let is = (name) => (k) => k.toLowerCase() === name
+    let headers = Object.keys(given).some(is('accept')) ? { ...given } : { 'Accept': '*/*', ...given }
+    if (userAgent !== null) {
+        for (let k of Object.keys(headers).filter(is('user-agent'))) {
+            delete headers[k]
+        }
+        headers['User-Agent'] = userAgent
+    }
+    return headers
+}
+
+
+//callLog, 呼叫進度紀錄之輸出: 其拋錯與非同步之拒絕皆忽略(不影響請求之結果; 同wsemi之getTrace對觀察回調之處置)
+let callLog = (log, msg) => {
+    try {
+        Promise.resolve(log(msg)).catch(() => {})
+    }
+    catch (err) {
+        //紀錄之錯誤不影響請求
+    }
+}
+
+
 //errCode, 錯誤碼: err.cause.code優先(fetch之網路錯誤為TypeError, 系統錯誤碼在cause), 其次err.code; 非字串為null
 let errCode = (err) => {
     try {
@@ -165,7 +240,7 @@ let readBody = async (res, max, ac) => {
  *
  * @async
  * @function requestOnce
- * @param {Object} req - 請求 { method, url, headers, body }
+ * @param {Object} req - 請求 { method('GET'或'POST'), url, headers(物件), body(字串；無則undefined) }(readReq正規化之值)
  * @param {Object} s - 請求端之設定
  * @returns {Promise} resolve回傳 { response, err, aborted, bodyFailed, tooLarge }
  */
@@ -176,18 +251,15 @@ let requestOnce = async (req, s) => {
     }, s.timeRequest)
     try {
         let url = req.url
-        let method = req.method === 'POST' ? 'POST' : 'GET'
-        let reqBody = typeof req.body === 'string' ? req.body : undefined
+        let method = req.method
+        let reqBody = req.body
         let hops = 0
         let res = null
         while (true) {
             try {
-                let headers = { 'Accept': '*/*', ...(req.headers || {}) }
-                if (s.userAgent !== null) {
-                    headers['User-Agent'] = s.userAgent
-                }
+                let headers = mergeHeaders(req.headers, s.userAgent)
                 let init = { method, headers, redirect: 'manual', signal: ac.signal }
-                if (reqBody !== undefined &amp;&amp; method === 'POST') {
+                if (reqBody !== undefined) {
                     init.body = reqBody
                 }
                 res = await fetch(url, init)
@@ -301,7 +373,7 @@ let normClass = (b, httpStatus, retryAfterDefault) => {
 }
 
 
-//readSettings, createRequester之設定(工廠類: 給了而無效即同步拋固定訊息, 不帶值)
+//readSettings, createRequester之設定(工廠類: 給了而無效即同步拋固定訊息, 不帶值; 選填之鍵為null者視為未給, null另有意義者〔maxBodyBytes為不限〕除外)
 let readSettings = (st) => {
     if (!isPlainObj(st)) {
         throw new Error('invalid settings: must be a readable object')
@@ -314,7 +386,7 @@ let readSettings = (st) => {
     }
     let pick = (k, def, ok, desc) => {
         let v = g(k)
-        if (v === undefined) {
+        if (v === undefined || (v === null &amp;&amp; !ok(null))) {
             return def
         }
         if (!ok(v)) {
@@ -326,7 +398,7 @@ let readSettings = (st) => {
     let retry = pick('retry', {}, isPlainObj, 'an object')
     let pr = (k, def) => {
         let v = retry[k]
-        if (v === undefined) {
+        if (isNone(v)) {
             return def
         }
         if (!isIntIn(v, 0, 2147483647)) {
@@ -375,7 +447,8 @@ let keyOfUrl = (gateKeyOf, url) => {
 /**
  * 建立請求端(工廠；設定給了而無效即同步拋固定訊息，不帶值)。請求端之fetch為底層之唯一請求入口：每次送出(含重試)前經以鍵節制(gateKeyOf，預設為主機；同鍵之間隔取前後兩者之較大者、同鍵在途上限inflight)；冷卻中之鍵或來源，剩餘不超過retry.timeRetryMax者等待，超過者不送出(回傳kind為'notRequested'、halted為true)。
  * 回應之分類：先經settings.classifyStatus(status, headers, body)(選用；回傳非null者採用，可帶halt)，再經通用之HTTP分類，HTTP 2xx者交fetch之classify(body, response)：其回傳 { kind, retry, halt, code, result }，kind為'ok'、'empty'(來源回無資料；不重試)、'invalidResponse'(重試)、'unknownFormat'或'badRequest'(不重試)等；classify拋錯歸'unknownFormat'。classify只驗回應之形狀(非預期之頁面、結構不符)：逐列之內容檢核宜於來源之obtain以 { kind: 'invalid' } 回報(只該單位失敗)，不宜歸'invalidResponse'——後者用盡重試即停抓同鍵，一個決定性之壞列會停掉同主機之全部報表。
- * 重試：第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429或503附Retry-After者改等其值(並設同鍵之冷卻)，超過timeRetryMax者不再重試(429另停抓)。分類帶halt('key'或'source')者立即停抓；429、403或invalidResponse用盡重試者停抓('key')。停抓即設冷卻(Retry-After之值，無則timeHaltCooldown；至多24小時)，行程內跨輪有效、到期解除。signal停止者於送出前與等待中生效(回傳kind為'stopped')。redirect為'sameOrigin'時同一次送出內之跟隨不另經節制(已知限制)。
+ * 請求之req為 { url, method, headers, body }：method為'GET'或'POST'(不分大小寫，未給為'GET')，headers為一般物件，body為字串(只用於POST；GET給非空之本體為不合)；選填之欄為null者視為未給。呼叫時即取各欄之值(各讀一次)，其後改動req不影響重試之送出。req或classify不合者不送出，回傳kind為'invalidRequest'、code為不合之欄('request'〔req本身或url〕、'method'、'headers'、'body'、'classify')，不reject。
+ * 重試：第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax)；429或503附Retry-After者改等其值(並設同鍵之冷卻)，超過timeRetryMax者不再重試(429另停抓)。分類帶halt('key'或'source')者立即停抓；429、403或invalidResponse用盡重試者停抓('key')。停抓即設冷卻(Retry-After之值，無則timeHaltCooldown；至多24小時)，行程內跨輪有效、到期解除。signal停止者於送出前、排隊中與等待中生效(回傳kind為'stopped')。redirect為'sameOrigin'時同一次送出內之跟隨不另經節制(已知限制)。
  *
  * @function createRequester
  * @param {Object} settings - 設定
@@ -392,7 +465,7 @@ let keyOfUrl = (gateKeyOf, url) => {
  * @param {Integer} [settings.inflight=1] - 同鍵在途之請求數上限
  * @param {Integer} [settings.timeHaltCooldown=600000] - 停抓而無Retry-After時之冷卻毫秒數
  * @param {Function} [settings.onTrace=null] - 觀察回調(凍結之事件)：'wait'(ms、reason：節制開始等待前，reason為'gap'或'cooldown')、'gate'(ms：實際等待之總毫秒數)、'attempt'(n)、'result'(n、kind、httpStatus)、'retry'(n、ms、kind)、'halt'(kind、scope)、'done'(kind、attempts)；不含網址與主機
- * @param {Function} [settings.log=null] - 進度紀錄之輸出(msg) => {}
+ * @param {Function} [settings.log=null] - 進度紀錄之輸出(msg) => {}；其拋錯與非同步之拒絕皆忽略
  * @returns {Object} 回傳 { fetch(req, classify, signal) }；fetch之resolve值為 { kind, httpStatus, code, attempts, halted, haltScope, key, result, body }：result與body於kind為'ok'或'empty'時為classify之result與原樣之本體(Buffer)，否則為null；key為節制鍵
  * @example
  *
@@ -407,10 +480,11 @@ let createRequester = (settings) => {
     let s = readSettings(settings)
     let trace = getTrace({ onTrace: s.onTrace })
 
-    let fetchFn = async (req, classify, signal = null) => {
+    let fetchFn = async (_req, classify, signal = null) => {
         let bad = (code) => ({ kind: 'invalidRequest', httpStatus: null, code, attempts: 0, halted: false, haltScope: null, key: null, result: null, body: null })
-        if (!isPlainObj(req) || typeof req.url !== 'string' || !/^https?:\/\//i.test(req.url) || originOf(req.url) === null) {
-            return bad('request')
+        let { q: req, code: codeReq } = readReq(_req)
+        if (req === null) {
+            return bad(codeReq)
         }
         if (typeof classify !== 'function') {
             return bad('classify')
@@ -462,6 +536,10 @@ let createRequester = (settings) => {
             }
             if (trace &amp;&amp; g.waited > 0) {
                 trace('gate', { ms: g.waited })
+            }
+            if (isStopped(signal)) { //取得許可後(含gate事件之回調內)才停止者亦不送出
+                g.release()
+                return out('stopped')
             }
             attempts++
             if (trace) {
@@ -542,7 +620,7 @@ let createRequester = (settings) => {
                 block(s.timers, 'key', key, ms) //同鍵之他呼叫者亦等待
             }
             if (s.log) {
-                s.log(`retry ${i}/${s.retryTimes} after ${ms}ms, kind[${c.kind}] status[${c.httpStatus}]`)
+                callLog(s.log, `retry ${i}/${s.retryTimes} after ${ms}ms, kind[${c.kind}] status[${c.httpStatus}]`)
             }
             if (trace) {
                 trace('retry', { n: i, ms, kind: c.kind })
@@ -558,7 +636,7 @@ let createRequester = (settings) => {
 }
 
 
-export { TIMEOUT_CODES, KINDS, RE_ID, isUserAgent, originOf, hostOf, keyOfUrl, requestOnce, classifyHttp, createRequester }
+export { TIMEOUT_CODES, KINDS, RE_ID, isUserAgent, originOf, hostOf, keyOfUrl, snapReq, requestOnce, classifyHttp, createRequester }
 </code></pre>
         </article>
     </section>
@@ -573,7 +651,7 @@ export { TIMEOUT_CODES, KINDS, RE_ID, isUserAgent, originOf, hostOf, keyOfUrl, r
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 07:05:33 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 19:27:01 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
