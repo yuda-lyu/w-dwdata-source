@@ -6,7 +6,7 @@
 
 | 檔 | 內容 |
 |---|---|
-| `rulebook_contract.md` | 底層之契約:公開面、請求層、節制、單位檔、鉤子、單位迴圈與提交、同步、選項(SRC-API、SRC-REQ、SRC-STORE、SRC-ADP、SRC-UNIT、SRC-SYNC、SRC-OPT),各條附站點全集、測試檔與盤點指令 |
+| `rulebook_contract.md` | 底層之契約:公開面、請求層、節制、單位檔、鉤子、單位迴圈與提交、同步、選項(SRC-API、SRC-REQ、SRC-STORE、SRC-ADP、SRC-CB、SRC-PATH、SRC-UNIT、SRC-SYNC、SRC-OPT),各條附站點全集、測試檔與盤點指令 |
 | `rulebook_users.md` | 各使用端(家族之來源型套件)與鉤子之對應、遷移注意事項 |
 
 ## 通則(跨各類)
@@ -15,10 +15,11 @@
 - **G-2 只依 wsemi**(Level 4);工具函數先查 wsemi 有無等價者(本輪查核見 `state.md`〈L0e〉).
 - **G-3 測試輔助隨包發布**:`test/tools/`(假時鐘、本機假伺服器、`netGuard`、`resetGates`、鉤子之契約檢查、玩具來源)供使用端之測試深層取用;不由入口匯出.
 - **G-4 測試之計時一律以事件與假時鐘**(dspec〈計時器相關函數之觀察回調與測試〉P1、P5):`test/tools/fakeTimers.mjs` 之 `traceAdvance` 依 `wait`、`retry` 事件推進;防懸置上限用真實計時器.不得以固定等待後斷言.
-- **G-5 日期處理用 wsemi 之日期函數,不自寫曆法運算**(使用者2026-12-03裁示,第846項;dayjs 由 wsemi 統一提供,本套件不宣告亦不直接 `import`).站點與判定——**已用 wsemi**:`src/retryAfter.mjs` 之 `toMs`(`istime` 驗日期與時分,秒 60 另驗)、`src/opts.mjs` 與 `src/units.mjs` 之日期檢測(`isday`)、`src/adapter.mjs` 之 `midnightOf`(`isday` 驗日)、`test/tools/toyAdapters.mjs` 之日與月列舉(`getTimeBetween`)與下月(`addMonth`);**刻意保留(wsemi 無對應)**:`fixedOffsetClock` 之固定時差換算(毫秒↔日期字串;wsemi 之 `genClockTZ` 只供以 IANA 時區取「現在」)、`year850` 之取 `now` 之 UTC 年(RFC 9110 之兩位數年世紀規則,屬協定邏輯)、HTTP-date 之格式解析(正規式);**非曆法運算**:取得時刻之 `toISOString`、取現在(`timers`).盤點:`git grep -nE "Date\.UTC|setUTC|getUTC|Date\.parse|86400000|from 'dayjs" -- src test/tools`.測試:`unit-retryAfter`〈第846項〉二案、`unit-adapter`〈fixedOffsetClock之邊界〉〈玩具來源之日期輔助〉〈月單位玩具來源之開放中判定〉;變異 D01~D11.
+- **G-5 日期處理用 wsemi 之日期函數,不自寫曆法運算**(使用者2026-12-03裁示,第846項;dayjs 由 wsemi 統一提供,本套件不宣告亦不直接 `import`).站點與判定——**已用 wsemi**:`src/retryAfter.mjs` 之 `toMs`(`istime` 驗日期與時分,秒 60 另驗)、`src/opts.mjs` 與 `src/units.mjs` 之日期檢測(`isday`)、`src/adapter.mjs` 之 `fixedOffsetClock`(`dayOf` 為 `date2dayTZ(ms + 時差, 'UTC')`,`midnightOf` 為 `timeTZ2ms` 之 UTC 時刻減時差,`isday` 驗日;原載「固定時差換算 wsemi 無對應」→ 改,晚於 1.0.25:時差併入毫秒後以 UTC 換算即可表達,3,664 個時刻乘 6 種時差與原寫法逐值相同)、`test/tools/toyAdapters.mjs` 之日與月列舉(`getTimeBetween`)與下月(`addMonth`);**刻意保留(wsemi 無對應;晚於 1.0.25 逐條重核,wsemi 1.9.129 之 `src` 無 Retry-After、HTTP-date 或 RFC 9110 之函數)**:`year850` 之取 `now` 之 UTC 年(RFC 9110 之兩位數年世紀規則,屬協定邏輯)、HTTP-date 之格式解析(正規式);**非曆法運算**:取得時刻之 `toISOString`、取現在(`timers`).盤點:`git grep -nE "Date\.UTC|setUTC|getUTC|Date\.parse|86400000|from 'dayjs" -- src test/tools`.測試:`unit-retryAfter`〈第846項〉二案、`unit-adapter`〈fixedOffsetClock之邊界〉〈玩具來源之日期輔助〉〈月單位玩具來源之開放中判定〉;變異 D01~D11.
 
 ## 破壞性變更紀錄
 
 - 1.0.0(新建):由家族來源型套件之骨架(第一個採用者之 `src/core/`,未發布)移出並一般化.相對該骨架之不相容處見 `rulebook_users.md`〈自骨架遷移〉.
 - 晚於 1.0.23(ds1728;改前、改後與使用端之改法見 README〈Breaking changes〉):請求之 `method`、`headers`、`body` 無法照送者回 `invalidRequest`(SRC-REQ-9);`runDownload` 遇缺 `attempts` 之失敗回 `obtainError`(SRC-UNIT-11);`datasets`、`refetchDays` 之空洞拒收、設定之訊息指明該鍵(SRC-UNIT-12);一輪開始前停止者不執行該輪(SRC-SYNC-1);標頭名不分大小寫(SRC-REQ-12).
 - 晚於 1.0.24(dw1798;改前、改後與使用端之改法見 README〈Breaking changes〉,各使用端之跟改見 `rulebook_users.md`〈晚於 1.0.24 之影響〉):已存之檔不合格而來源回無資料者一律記 `unrepaired`(SRC-UNIT-2、-3、-6);補回表頭而有舊鍵缺席之單位其後各輪仍重取並回報(SRC-UNIT-14);`syncDone` 之回調內 `run()` 與停止後再 `run()` 之語意(SRC-SYNC-1);`attempt` 之回調內停止者不送出(SRC-REQ-7);資料根目錄拒絕純空白與純空白之路徑段(SRC-UNIT-12、SRC-OPT-6);`onTrace` 不是函數者警告(SRC-OPT-4);冷卻中而未送出之紀錄同鍵至多一列(SRC-UNIT-10).新增之選項:`settings.exact`、`endpointExact`(SRC-OPT-5、SRC-UNIT-12).
+- 晚於 1.0.25(sn1902;改前、改後與使用端之改法見 README〈Breaking changes〉,各使用端之跟改見 `rulebook_users.md`〈晚於 1.0.25 之影響〉):寫入目標之路徑拒 Windows 保留名與以點、空白結尾之段(SRC-PATH-1);鉤子可為 `async`、須同步之回呼給成 `async` 者拒(SRC-CB-1~4);帶帳密之網址不送出(SRC-REQ-9、-6);`checkName` 拒純空白(SRC-OPT-6);`rejectProxy` 於 `opt` 無效時拋錯(SRC-OPT-3);設定之讀取拋錯為固定訊息、陣列元素為存取器者拒(SRC-OPT-9);表頭帶 BOM 者可讀(SRC-STORE-2);`dayOf` 只收年份 0000~9999(SRC-ADP-2).

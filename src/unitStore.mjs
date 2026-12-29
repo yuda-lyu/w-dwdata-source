@@ -3,6 +3,7 @@ import path from 'path'
 import zlib from 'zlib'
 import crypto from 'crypto'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import fsReadJsonCore from 'wsemi/src/fsReadJsonCore.mjs'
 import fsWriteBufferAtomic from 'wsemi/src/fsWriteBufferAtomic.mjs'
 import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
 
@@ -93,7 +94,7 @@ let errCodeOf = (err) => {
  * 讀單位檔(內部使用；非同步)：
  * - 兩檔皆不存在者為 { state: 'absent' }。
  * - 檔案存在而無法讀取(ENOENT以外之錯誤，如被占用、無權限)為 { state: 'error', code }：不是壞檔，呼叫端不得據以重抓覆寫。
- * - 其他不合為 { state: 'bad', why, head, body }：只有本體(寫到一半；why為'headMissing')、表頭非JSON或形狀不合、本體不存在、無法解壓、解壓後之大小或SHA-256與表頭不符、endpoint與期望不同(why為'endpoint'；其餘欄位皆合)。本體可解壓者body為解壓後之Buffer(供呼叫端以checkStored判斷可否作為依鍵提交之基準，不致因壞檔而丟失舊鍵)，否則為null。
+ * - 其他不合為 { state: 'bad', why, head, body }：只有本體(寫到一半；why為'headMissing')、表頭非JSON(檔首之一個BOM不計)或形狀不合、本體不存在、無法解壓、解壓後之大小或SHA-256與表頭不符、endpoint與期望不同(why為'endpoint'；其餘欄位皆合)。本體可解壓者body為解壓後之Buffer(供呼叫端以checkStored判斷可否作為依鍵提交之基準，不致因壞檔而丟失舊鍵)，否則為null。
  * - 合格者為 { state: 'ok', head, body }。
  * 本函數只驗檔之完整與配對，正文之涵蓋與格式由來源之checkStored驗。
  *
@@ -104,23 +105,14 @@ let errCodeOf = (err) => {
  * @returns {Promise} resolve回傳 { state, why, code, head, body }
  */
 let readUnit = async (files, want) => {
-    let txt = null
-    try {
-        txt = await fs.promises.readFile(files.fpHead, 'utf8')
+    let rj = await fsReadJsonCore(files.fpHead, { fs, useSync: false }) //檔首之BOM移除後解析
+    if (rj.state === 'missing') { //不存在(ENOENT; ENOTDIR為路徑中段不是資料夾, 檔不可能存在)
+        return readBodyOnly(files)
     }
-    catch (err) {
-        if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) { //ENOTDIR: 路徑中段不是資料夾, 檔不可能存在
-            return readBodyOnly(files)
-        }
-        return { state: 'error', why: 'headRead', code: errCodeOf(err), head: null, body: null }
+    if (rj.error && rj.state !== 'corrupt') { //存在而讀不到(被占用、無權限等): 不是壞檔
+        return { state: 'error', why: 'headRead', code: errCodeOf(rj.error), head: null, body: null }
     }
-    let head = null
-    try {
-        head = JSON.parse(txt)
-    }
-    catch (err) {
-        head = null
-    }
+    let head = rj.error ? null : rj.success //讀得而不是合法JSON(state為'corrupt')者為null, 以壞檔處理
     let headOk = head !== null && isHead(head, want)
     let staleEndpoint = !headOk && head !== null && want.endpoint !== undefined && isHead(head, { ...want, endpoint: undefined })
     let gz = null

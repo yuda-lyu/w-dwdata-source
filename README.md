@@ -26,24 +26,24 @@ w-dwdata家族來源型套件之共用底層(請求、節制、存檔、補抓�
 | parseRetryAfter | v, [now] | Retry-After標頭之值轉為毫秒：各項為非負整數秒，或HTTP日期之三種格式(IMF-fixdate、rfc850-date、asctime-date；RFC 9110 §5.6.7，名稱區分大小寫；不存在之日期、年份超出0000~9999者為無效)。多個Retry-After被接合為以逗號分隔之一串者依文法逐項解析(日期內之逗號不切開)，略去不合之項、取有效者之最長；全無有效之項(含非字串之輸入)時回傳null。過去之日期為0。 |
 | createRequester | settings, settings.source, [settings.timers], [settings.userAgent], [settings.timeRequest], [settings.maxBodyBytes], [settings.redirect], [settings.gateKeyOf], [settings.classifyStatus], [settings.retry], [settings.timeRequestGap], [settings.inflight], [settings.timeHaltCooldown], [settings.onTrace], [settings.log] | 建立請求端(工廠；設定給了而無效即同步拋固定訊息，不帶值)。請求端之fetch為底層之唯一請求入口：每次送出(含重試)前經以鍵節制(gateKeyOf，預設為主機；同鍵之間隔取前後兩者之較大者、同鍵在途上限inflight)；冷卻中之鍵或來源，剩餘不超過retry.timeRetryMax者等待，超過者不送出(回傳kind為'notRequested'、halted為true)。 |
 | defineAdapter | def | 定義來源之鉤子(工廠類：不合即同步拋固定訊息'invalid def...: must be ...'，不帶值；未列之鍵即拒；選填之鉤子為null者視為未給)。鉤子： |
-| fixedOffsetClock | offsetMin | 固定時差之時鐘(無日光節約；日光節約之時區由來源自算)：dayOf(ms)為該時刻於此時差下之日期'YYYY-MM-DD'，midnightOf(day)為該日00:00之時刻(毫秒；day非有效日期時為NaN)。台北為480，UTC為0。 |
+| fixedOffsetClock | offsetMin | 固定時差之時鐘(無日光節約；日光節約之時區由來源自算)：dayOf(ms)為該時刻於此時差下之日期'YYYY-MM-DD'(ms不是有限數，或日期之年份超出0000~9999者拋錯)，midnightOf(day)為該日00:00之時刻(毫秒；day非有效日期時為NaN)。台北為480，UTC為0。 |
 | runSave | groups, settings, [signal] | 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(寫到一半、缺表頭、雜湊或大小不符、端點不同、完整解析不過；只有端點不同之合格記號除外)而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，不論其本體可否解析：不寫記號、不動原檔，記入failed(kind為'unrepaired')；其中本體仍可解析者只在來源回有資料時作為依鍵提交之基準。合格之已存資料之單位而本輪回空為上列四類者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))。'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)，只有已存之檔不合格且本體不可解析者記為unrepaired。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。 |
 | runDownload | adapter, ctx, [signal] | 下載範圍內各單位之資料(不存檔)：依listUnits列單位(fdSource為null)，逐單位經obtain取得(env.needed為全部單位，可一請求取多單位)，以checkStored驗後取rowsOf(parsed, dataset, { from, to })；空回應之單位不產生列；任一單位失敗(含列舉失敗、停抓)即停止並回傳ok為false(kind為該失敗之分類；obtain回 { kind: 'invalid' } 者為'invalid'；請求之分類而缺attempts者非原樣傳回之結果，為'obtainError'；與runSave一致)。設定不合即reject固定訊息；ctx於呼叫時取快照，其後改動不影響本次。 |
 | runRead | adapter, ctx | 讀取已存之單位(不連網；非同步逐檔讀取)：列出&lt;root>/&lt;source>/&lt;dir...>(及其分桶夾)內之表頭檔與本體檔(只有本體之單位亦列入，讀之即為壞檔而reject，不靜默少列；符號連結與目錄連結〔junction〕依其目標判定〔stat跟隨，與存檔經路徑讀取一致〕：目標不存在者略過；無分桶之報表〔未給bucketOf〕不讀根層之子資料夾；目標無法判定者，分桶夾內與根層之單位檔照列〔交讀取判定，讀不到即reject 'can not read data file'〕，根層之其他項於可能有分桶之報表〔給了bucketOf者〕以讀資料夾失敗reject、於無分桶之報表略過)，鍵經isUnitKey、所在之分桶與bucketOf(key)相符、且在範圍內(由unitKeyOfDay(from)至unitKeyOfDay(to))者依鍵遞增讀取並驗(readUnit與checkStored；不核端點)；其他檔與資料夾略過。只檢核範圍內之單位：給了from或to者，範圍外之單位不讀不驗，其檔不合亦不回報(讀取時間不隨歷史增長)；要檢核全部已存之檔者from與to皆給null。不合者重讀一次(避開與進行中之存檔交錯)，仍不合即reject 'invalid data file: must be a complete file written by the save function (save again to fetch it), report[...] unit[...]'；檔案存在而無法讀取reject 'can not read data file: report[...] unit[...] code[...]'；rowsOf拋錯或非陣列reject 'can not convert rows: report[...] unit[...]'(來源之錯誤原文不外露)；讀資料夾失敗reject 'can not read data folder: report[...] code[...]'(不含路徑)；資料夾不存在回傳空結果。state為'data'者取rowsOf(parsed, dataset, { from, to })；資料集無列者與state為'unconfirmed'者記入missing。ctx(含codes為Set者之內容)於呼叫時取快照，其後改動不影響本次。 |
-| createSync | runRound, s, s.timeSyncInterval, s.label, [s.timers], [s.onTrace] | 建立定時同步之任務(工廠；設定不合即同步拋固定訊息)。runRound(signal)執行一輪並回傳Promise(resolve值之status與kind供syncDone事件)；signal為 { stopped(), onStop(cb), onTrace }：stopped()於stop後為true(其後再run亦不使舊輪恢復)，onStop(cb)登記stop時之回呼(回傳取消登記之函數)，onTrace為stop後即不再轉呼叫之觀察回調(未給onTrace時為null)。 |
+| createSync | runRound, s, s.timeSyncInterval, s.label, [s.timers], [s.onTrace] | 建立定時同步之任務(工廠；設定不合即同步拋固定訊息)。runRound(signal)執行一輪並回傳Promise(resolve值之status與kind供syncDone事件)；signal為 { stopped(), onStop(cb), onTrace }：stopped()於stop後為true(其後再run亦不使舊輪恢復)，onStop(cb)登記stop時之回呼(回傳取消登記之函數；cb之拋錯與非同步之拒絕不影響stop)，onTrace為stop後即不再轉呼叫之觀察回調(未給onTrace時為null)。 |
 | readerOf | pkg, fn, opt, keys | 入口之讀取函數：以wsemi之getOptReader建立，keys之各鍵於入口預讀為快照(V11)，警告之前綴為'&lt;pkg> &lt;fn>'。debug與funLog不論在keys之何處，皆晚於其他鍵讀取(funLog只在debug為true時讀取)。pkg、fn為程式常數，不合即同步拋。 |
-| rejectOpt | rd | 有嚴格鍵之入口於最前拒非一般物件或不可讀之opt(V4丙)：rd.opt為'invalid'或'unreadable'時拋'invalid opt: must be a readable object'；'absent'與'object'不動作。 |
-| rejectProxy | rd | 會連網之入口拒opt.proxy(家族之一致處置；dspec §11第655行「是否連網」為K3之例外)：給了(含讀取拋錯；undefined與null視為未給)即拋'invalid opt.proxy: must be absent (proxies are not supported; use NODE_USE_ENV_PROXY=1 with HTTPS_PROXY)'。 |
+| rejectOpt | rd | 有嚴格鍵之入口於最前拒非一般物件或不可讀之opt(V4丙；即wsemi之rd.assertOpt)：rd.opt為'invalid'或'unreadable'時拋'invalid opt: must be a readable object'；'absent'與'object'不動作。 |
+| rejectProxy | rd | 會連網之入口拒opt.proxy(家族之一致處置；dspec §11第655行「是否連網」為K3之例外)：給了(含讀取拋錯；undefined與null視為未給)即拋'invalid opt.proxy: must be absent (proxies are not supported; use NODE_USE_ENV_PROXY=1 with HTTPS_PROXY)'；opt本身非一般物件或不可讀者拋'invalid opt: must be a readable object'。 |
 | readRun | rd, defaults | 讀取執行參數(無效改用預設，不拋；opt.debug為true時警告)。defaults為來源所給之預設(工廠類之設定，不合即同步拋)：timeRequestGap、timeRequest、timeGrace、userAgent(null為不送)必給；timeSyncInterval給了(同步之入口)才讀opt.timeSyncInterval。retryTimes(3)、timeRetry(1000)、timeRetryMax(60000)、netFailTimes(3)、useShowLog(false)之預設為底層所定。onTrace給了而不是函數者視為未給(同其他鍵，opt.debug為true時警告)。 |
 | toEndpoint | v, [settings], [settings.exact] | 將網址轉為使用之值：須為字串、以http://或https://接主機起首、不含空白、控制字元、反斜線、'?'、'#'、不含帳密且可解析；使用之值取自解析結果(來源加路徑，路徑補結尾之'/')，使檢查之值即使用之值。不合者回傳null。 |
 | readEndpoint | rd, def, [settings], [settings.exact] | 讀取單一來源之opt.endpoint(下載來源，嚴格鍵)：未給用def；給了而非合格之網址(見toEndpoint)或讀取拋錯即拋'invalid opt.endpoint: must be an http or https URL without credentials, query, fragment or spaces'。 |
 | readEndpoints | rd, defaults, [settings], [settings.exact] | 讀取多來源之opt.endpoint(下載來源，嚴格鍵)：未給時各來源用其預設；給了須為一般物件，其鍵須為已知之來源代號，各值須為合格之網址(資料屬性；存取器不讀)；不合或讀取拋錯即拋'invalid opt.endpoint: must be an object whose keys are among ... and whose values are http or https URLs ...'(只列允許之來源代號，不帶輸入值)。 |
-| readFdWrite | rd | 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL)或讀取拋錯即拋，不改用預設。 |
-| readFdRead | rd | 讀取讀取函數之opt.fdData(只供讀取之來源資料夾；dspec §11第660行末句依K3)：未給或給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL、讀取拋錯)改用'./data'，opt.debug為true時警告。 |
+| readFdWrite | rd | 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL；於Windows另含任一段為保留名〔如con、nul〕或以點、空白結尾者)或讀取拋錯即拋，不改用預設。 |
+| readFdRead | rd | 讀取讀取函數之opt.fdData(只供讀取之來源資料夾；dspec §11第660行末句依K3；不檢測Windows保留名與結尾之點、空白)：未給或給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL、讀取拋錯)改用'./data'，opt.debug為true時警告。 |
 | readDay | rd, key | 讀取決定資料範圍之日期(嚴格鍵)：未給為null；給了而非有效之'YYYY-MM-DD'或讀取拋錯即拋'invalid opt.&lt;key>: must be a date string YYYY-MM-DD'。 |
 | readDayRange | rd | 讀取opt.dayStart與opt.dayEnd(嚴格鍵；起迄之先後亦檢，原則4)：迄日早於起日即拋'invalid opt.dayEnd: must be a date string YYYY-MM-DD not earlier than opt.dayStart'。 |
-| readRefetch | rd | 讀取重抓之選項(皆為嚴格鍵，給了而無效即拋)：opt.refetchDays(至多10000個'YYYY-MM-DD'之陣列，去重複；元素之訊息帶索引)、opt.refetchRecent(非負整數)、opt.recheckMissing(布林)。 |
-| checkName | name | 檢測name(資料夾名；一般參數)，無效即拋wsemi之chkPath(name, 'name', { segment: true })之訊息(不帶輸入值)。 |
+| readRefetch | rd | 讀取重抓之選項(皆為嚴格鍵，給了而無效即拋)：opt.refetchDays(至多10000個'YYYY-MM-DD'之陣列，去重複；元素之訊息帶索引；元素為存取器者不讀而拒)、opt.refetchRecent(非負整數)、opt.recheckMissing(布林)。 |
+| checkName | name | 檢測name(資料夾名；一般參數)，無效即拋wsemi之chkPath(name, 'name', { segment: true, nonBlank: true })之訊息(不帶輸入值；純空白者含全形空白)。 |
 | checkTimes | timeStart, timeEnd | 檢測必須參數timeStart與timeEnd，無效即拋(固定訊息，不帶輸入值)；timeEnd早於timeStart亦拋。 |
 | showCode | code | 遠端之字串(錯誤碼、狀態碼等)供紀錄：控制字元經wsemi之maskDiagCtrl換成?，至多40字元；非字串為'null'(V20⑥：遠端回應文字不在保證內，仍遮罩並截斷)。 |
 | showId | v | 紀錄用之代號(V20⑦)：只保留英數與'.'、'-'、'_'(其他字元換成'?')，截斷至32字元；非字串為'null'。供進度紀錄之單位鍵與代號。 |
@@ -134,7 +134,7 @@ test()
 `source`、`dir`、`bucketOf`、`datasets`、`clock`、`fmt`、`commit`(`'replace'` 或 `'merge'`)、`keysOf(parsed)`、`listUnits(env)`、`unitKeyOfDay(day)`、`isUnitKey(key)`、`isOpen(unit, env, stored)`、`obtain(unit, env)`、`classifyEmpty(unit, emptyResult, now)`(`now` 為現在之毫秒)、`checkStored(body, head, unit, codes)`、`isMissing(parsed, dataset)`、`rowsOf(parsed, dataset, range)`、`mergeBodies(oldParsed, newParsed)`、`redirect`、`gateKeyOf(url)`、`classifyStatus(status, headers, body)`.
 
 - `obtain` 為單一取得鉤子:`env.fetch(req, classify, { label })` 經底層之節制、重試與停抓(`label` 為紀錄用之請求標籤,如輔助請求之月份);`env.cache`(本報表一輪內之 Map;`listUnits` 與 `obtain` 共用)使一個請求可供多個單位(如一次取全史再分月),`env.shared`(同一次 `runSave` 呼叫內同一來源之各報表共用之 Map,不跨呼叫留存)供交易日曆等輔助資料,`env.needed`(本輪須取之單位鍵)供來源合併相鄰之缺單位;分頁與跨頁去重留在來源.
-- **請求之形狀**(`env.fetch` 與 `createRequester` 之 `fetch` 之 `req`):`{ url, method, headers, body }`.`method` 為 `'GET'`(預設)或 `'POST'`,不分大小寫;`headers` 為一般物件;`body` 為字串且只用於 `POST`(物件須先自行序列化).不合者不送出,回 `{ kind: 'invalidRequest', code }`,`code` 為不合之欄(`'request'`、`'method'`、`'headers'`、`'body'`、`'classify'`).各欄於呼叫時取值,其後改動 `req` 不影響重試.
+- **請求之形狀**(`env.fetch` 與 `createRequester` 之 `fetch` 之 `req`):`{ url, method, headers, body }`.`method` 為 `'GET'`(預設)或 `'POST'`,不分大小寫;`headers` 為一般物件;`body` 為字串且只用於 `POST`(物件須先自行序列化).不合者不送出,回 `{ kind: 'invalidRequest', code }`,`code` 為不合之欄(`'request'`、`'method'`、`'headers'`、`'body'`、`'classify'`;另有 `'gateKeyOf'`、`'signal'`,見〈回呼之同步與非同步〉).`url` 帶帳號或密碼(`http://user:pass@…`)者亦不合(`'request'`),帳密改以 `headers` 之 `Authorization` 送出;同源轉址之目標帶帳密者不跟隨.各欄於呼叫時取值,其後改動 `req` 不影響重試.
 - **不重試、不停抓之回應**:`classify` 之回傳帶 `retry: true` 者才重試;用盡重試而 `kind` 為 `'invalidResponse'` 者停抓同鍵 10 分鐘.重試亦必得相同結果之回應(如筆數達到使用者所給之上限)回 `{ kind: 'badRequest', code: 'limit' }`(不帶 `retry`、`halt`)即只送一次、不停抓,同鍵之其後請求照送.
 - **逐列之內容檢核在 `obtain` 以 `{ kind: 'invalid', code }` 回報**(只該單位失敗);`env.fetch` 之 `classify` 只驗回應之形狀.列級之不合若歸 `invalidResponse`,會用盡重試而停抓同鍵,一個決定性之壞列會停掉同主機之全部報表.
 - **本輪之已存狀態**(整報表讀完才判開放與取得):`env.stored(key)` → `{ state, fetchedAt }`(`state` 為 `'data'`、`'unconfirmed'`、`'notListed'`、`'closed'`、`'absent'`、`'bad'`、`'error'`;本輪之快照)、`env.storedKeys(state = 'data')`、`env.readStored(key)`(讀取時之磁碟上該單位之完整 parsed;本輪已補存者即為新內容,可與 `env.stored` 不同步).`checkStored` 之 `codes` 只為效能,不得據以推斷呼叫之階段.
@@ -152,12 +152,31 @@ test()
 - **停止**(`signal`,或 `createSync` 之 `stop`):等待重試、冷卻、間隔或同鍵之前一請求時停止,以及於 `gate`、`attempt` 事件之回調內停止,請求即返回 `kind: 'stopped'`、不再送出(`attempts` 只計已送出者;已送出而等待回應者,待其結束);`runSave` 於下一個單位前結束,結果之 `stopped` 為 true;同步任務於一輪開始前(含 `syncRun` 事件之回調內)停止者,不執行該輪.
 - **定時同步之重新起動**(`createSync`;任何時刻至多一輪):於 `syncDone` 事件之回調內呼叫 `run()` 者立即執行新一輪(該輪成功或失敗皆然);`stop()` 之後、舊輪尚未結束時再 `run()` 者,舊輪結束後立即執行新一輪(不等整個間隔;其間多次 `run()` 只執行一次,又 `stop()` 者不執行);未曾 `stop()` 而於進行中呼叫 `run()` 者只重新起算間隔並送 `syncSkip`.
 - **設定於呼叫時取快照**:`runSave` 之 `groups`、`settings` 與 `runDownload`、`runRead` 之 `ctx`(含其內之 `endpoints`、`run`、`datasets`、`refetchDays`、`codes`)於呼叫時取值,其後改動不影響本次;網址同 `readEndpoint` 之規則,可不先正規化.設定不合即 reject,訊息指明不合之鍵(如 `invalid settings.to: must be a date string YYYY-MM-DD or null`).資料根目錄(`root`)為純空白或含純空白之路徑段者亦拒絕(`invalid settings.root: must be a non-blank string`、`invalid settings.root: must not contain a blank path segment`).
+- **寫入目標之路徑(Windows)**:`opt.fdData`(`readFdWrite`)、`runSave` 之 `settings.root` 含 Windows 保留名(`con`、`nul`、`com1` 等)或以點、空白結尾之段者,於建夾與連網之前拒絕(`… must not contain a name that is reserved on Windows or ends with a dot or space`);`bucketOf` 回傳此類名稱者,該單位記 `failed`(`kind: 'invalidUnit'`)而不取得.其他平台不檢;只供讀取之路徑(`readFdRead`、`runRead` 之 `ctx.root`)不檢.
 - **網址照所給使用**:`readEndpoint`、`readEndpoints`、`toEndpoint` 與 `runSave`、`runDownload` 預設一律補結尾之 `/`.網址本身即為整個請求位址、其後只接查詢字串之來源,以 `readEndpoint(rd, def, { exact: true })` 讀取,並於 `runSave` 之 `settings` 與 `runDownload` 之 `ctx` 給 `endpointExact: true`(適用於該次之全部來源):有無結尾之 `/` 皆照使用端所給.兩處須一致,只給前者則於後者補上.
 - **互斥**:同一行程內對同一報表資料夾之存檔依序執行;以不同寫法(Windows 之大小寫、結尾分隔、`..`、目錄連結)指向同一資料夾者視為同一個.不同行程之間不互斥.
 - **選填者為 `null` 視為未給**(用預設):`createRequester`、`createSync` 之設定、`timers` 與選填之鉤子皆然;`null` 另有意義者(`maxBodyBytes` 為不限、`userAgent` 為不送)照其意義.
 - **下載與讀取之分類與存檔一致**:`runDownload` 遇 obtain 回 `{ kind: 'invalid' }` 者回 `{ ok: false, rows: null, kind: 'invalid' }`(1.0.1 為 `obtainError`;依 `kind` 分派之呼叫端須補 `invalid` 之分支;回 `{ kind: 'ok' }` 而本體非 Buffer 者為 `invalidBody`,與 `runSave` 同;仍遇第一個失敗即返回).`runRead` 亦列只有本體之單位(表頭遺失;鍵經 `isUnitKey`、所在之分桶與 `bucketOf(key)` 相符且在範圍內之 `.body.gz` 檔),重讀仍缺表頭即 reject `invalid data file: …`(與壞檔同一訊息,不靜默少列;無法讀取者仍為 `can not read data file: …`);分桶或鍵不合、範圍外之孤立本體與同名之資料夾略過.確認可棄者刪該單位之本體,或重新存檔補回.
 - **讀取只檢核範圍內之單位**:`runRead` 給了 `from` 或 `to` 者,範圍外之單位不讀不驗,其檔損壞亦不回報(讀取時間不隨歷史增長);要檢核全部已存之檔者,二者皆給 `null`.
 - **以連結保存之單位**:`runRead` 對符號連結與目錄連結(junction)依其目標判定(與存檔經路徑讀取一致):目標為檔者當作單位檔、為資料夾者當作分桶夾;目標不存在之連結略過(同不存在);目標無法判定者(`stat` 失敗而非不存在):分桶夾內與根層之單位檔照列、交讀取判定(讀不到即 reject `can not read data file: …`);根層之其他項於給了 `bucketOf` 之報表可能為分桶夾,reject `can not read data folder: …`(不靜默漏讀),於未給 `bucketOf`(無分桶)之報表略過(無分桶之報表亦不讀根層之子資料夾,該類資料夾是否可讀不影響結果).分桶夾名須與 `bucketOf` 之回傳逐字相同(大小寫不同之別名不列,與連結無關之既有限制).
+
+### 回呼之同步與非同步
+
+使用端所給之函數,可否為 `async`(回傳 Promise 或他種 thenable)如下表;不可者不等待其結果,也不當成一般值.
+
+| 函數 | 可否為 `async` | 給成 `async` 者 |
+|---|---|---|
+| `listUnits`、`obtain`、`runRound`(`createSync`) | 可 | 等待其結果 |
+| `bucketOf`、`clock.dayOf`、`keysOf`、`unitKeyOfDay`、`isUnitKey`、`isOpen`、`classifyEmpty`、`checkStored`、`isMissing`、`rowsOf`、`mergeBodies` | 可 | 等待其結果,與同步者相同;拒絕同拋錯 |
+| `gateKeyOf` | 否(同鍵之請求依呼叫之次序排隊) | 不送出,回 `{ kind: 'invalidRequest', code: 'gateKeyOf' }` |
+| `classify`(`env.fetch`、`createRequester` 之 `fetch`) | 否(停抓須於同鍵之下一個請求送出前生效) | 不重試,回 `{ kind: 'unknownFormat', code: 'classifyAsync' }` |
+| `classifyStatus` | 否(同上) | 不重試,回 `{ kind: 'unknownFormat', code: 'classifyStatusAsync' }` |
+| `signal.stopped` | 否(每次送出前立即判定) | `runSave`、`runDownload` 於連網與建夾前 reject `invalid signal.stopped: must be a function that returns a boolean, not a promise`;`fetch` 不送出,回 `{ kind: 'invalidRequest', code: 'signal' }` |
+| `timers.now`、`timers.mono` | 否 | 入口拒絕:`invalid settings.timers.now: must be a function that returns a number, not a promise`(名稱依所給之處) |
+| `signal.onStop` | 可 | 等待其結果為取消登記之函數 |
+| `onTrace`、`settings.log`、`opt.funLog`、`timers.timeout`、`timers.cancel`、取消登記之函數、以 `onStop` 登記之回呼 | 可 | 不等待,回傳不影響結果 |
+
+上列各函數之 Promise 若拒絕,皆不成為未處理之拒絕.`clock.midnightOf` 與 `timers.sleep` 底層不呼叫,只供來源自用.
 
 #### Example:
 ```alias
@@ -222,6 +241,8 @@ npm test
 | `unit-unitStore` | 9 | 單位檔之雜湊、端點、配對、無法讀取、只有本體 |
 | `unit-sync` | 16 | 定時同步(假時鐘、stopAtSyncDone、一輪開始前停止、回調內重新起動、停止後再起動、隨機排程) |
 | `unit-exports` | 3 | 公開面、不含特定來源 |
+| `api-callbacks` | 45 | 使用端之回呼給成 `async`:可等待者與同步者之結果、事件與請求之次序相同,須同步者拒絕而不送出,回傳不影響結果者不成為未處理之拒絕 |
+| `api-inputs` | 19 | 寫入目標之路徑(Windows 保留名與以點、空白結尾之段)、設定之讀取(讀取拋錯、存取器、上下界)、表頭之讀取(檔首之 BOM、占用與毀損之分別)、帶帳密之網址、固定時差之時鐘 |
 | `api-request` | 27 | 請求端(本機假伺服器):分類、重試、停抓、請求之形狀與快照、紀錄輸出之拋錯、標頭名不分大小寫、回調內停止、不重試不停抓之回應 |
 | `api-units` | 32 | 單位迴圈與提交(三種玩具來源) |
 | `api-unitsAdopter` | 33 | 採用端回饋之修正:冷卻跨呼叫、壞檔不覆寫、isOpen之stored與表頭更新、env.stored、輔助請求之標籤與共用、計數核對、failed之request;下載與讀取之分類與存檔一致;已存資料之單位而本輪回空之回報、以連結保存之單位之讀取 |
@@ -231,6 +252,21 @@ npm test
 刪除資料須使用者決定:新回應少鍵(`shrunk`)或舊鍵不在新回應(`notInResponse`)時,底層保留舊檔並每輪回報(status 為 `anomaly`);確認來源已合法刪除者,刪除該單位之 `.head.json` 與 `.body.gz` 後再存檔即以新回應為準.
 
 ## Breaking changes
+
+### 晚於 1.0.25 之版本
+
+- **寫入目標之路徑拒絕 Windows 保留名與以點、空白結尾之段**(只限 Windows):改前,`opt.fdData`(`readFdWrite`)、`runSave` 之 `settings.root` 與 `bucketOf` 之回傳含此類名稱者,先完成下載才以 `kind: 'saveError'` 失敗;改後前者拋錯、`runSave` reject(`must not contain a name that is reserved on Windows or ends with a dot or space`),分桶者該單位記 `invalidUnit`,皆先於建夾與請求.怎麼改:改用其他資料夾名;以 `saveError` 判斷此情形者改為接住錯誤.
+- **給成 `async` 之鉤子改為等待其結果**(`bucketOf`、`clock.dayOf`、`keysOf`、`unitKeyOfDay`、`isUnitKey`、`isOpen`、`classifyEmpty`、`checkStored`、`isMissing`、`rowsOf`、`mergeBodies`):改前,Promise 被當成結果,多數沒有提示(如 `isOpen` 使已存之單位一律略過、`isMissing` 不記 `missing`、`unitKeyOfDay` 使 `refetchDays` 無作用、`isUnitKey` 與 `bucketOf` 使 `runRead` 得 0 列);改後與同步者相同.怎麼改:同步之鉤子不須改動;原已給成 `async` 者,略過之單位會依 `isOpen` 之結果重取.
+- **須同步之函數給成 `async` 者拒絕**(`gateKeyOf`、`classify`、`classifyStatus`、`signal.stopped`、`timers.now`、`timers.mono`;各自之回報見〈回呼之同步與非同步〉):改前,`gateKeyOf` 改用主機為鍵、`stopped` 視為未停止、`now` 與 `mono` 使節制失效,皆無提示;`classify`、`classifyStatus` 之 `code` 為 `'kind'`.怎麼改:改為同步之函數;`classify` 須非同步處理者,只判形狀,其餘移至 `obtain`.
+- **帶帳號或密碼之網址不送出**(`env.fetch`、`createRequester` 之 `fetch`):改前,以 `network` 退避重試至用盡(實際未送出任何請求),並計入 `attempts`;改後立即回 `{ kind: 'invalidRequest', code: 'request' }`.`redirect: 'sameOrigin'` 而目標帶帳密者不跟隨,回 `{ kind: 'invalidResponse', code: 'redirect' }`.怎麼改:帳密改以 `headers: { Authorization: … }` 送出.
+- **`checkName` 拒絕只含空白之名稱**(含全形空白):改前只拒半形空白;改後一律拋 `invalid name: must be a non-blank string`(半形空白者之訊息亦改為此句).怎麼改:給含文字之名稱;比對訊息字串者改用新字串.
+- **`rejectProxy` 於 `opt` 本身無效時拋錯**:改前,`opt` 為非一般物件者靜默返回;改後拋 `invalid opt: must be a readable object`(與 `rejectOpt` 同).怎麼改:先呼叫 `rejectOpt` 者不須改動.
+- **設定以存取器提供而讀取拋錯者,改為該鍵之固定訊息**(`createRequester`、`createSync` 之各鍵,`readEndpoint`、`readEndpoints` 之 `settings.exact`):改前原錯誤直接拋出;改後為 `invalid settings.<鍵>: must be …`(`createSync` 為 `invalid s.<鍵>: …`).怎麼改:依原錯誤分派者改看訊息.
+- **陣列之元素為存取器者拒絕**(`opt.refetchDays`,`runSave` 之 `datasets`、`settings.refetchDays`):改前讀取其值;改後不讀而拒.怎麼改:給一般之陣列.
+- **表頭檔之檔首帶 BOM 者視為合格**:改前判為壞檔而重取;改後照常讀取.空檔、內容截斷與檔案被占用之判定不變.怎麼改:不須改動.
+- **`fixedOffsetClock` 之 `dayOf` 只收年份 0000~9999 內之時刻**:改前,非有限數拋 `Invalid time value`,範圍外之時刻回傳不完整之字串,`Date` 物件則換算為其毫秒;改後三者皆拋 `invalid ms: must be a number of milliseconds within the years 0000 to 9999`.怎麼改:給 `Date` 物件者改給其 `getTime()`;比對訊息字串者改用新字串.
+
+自訂之 `timers` 與 `signal`:`now`、`mono` 於取用時、`stopped` 於入口各多呼叫一次(檢查是否為 `async`);以呼叫次數決定回傳值之替身須調整.
 
 ### 晚於 1.0.24 之版本
 

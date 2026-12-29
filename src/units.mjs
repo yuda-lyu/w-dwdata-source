@@ -4,9 +4,12 @@ import getTrace from 'wsemi/src/getTrace.mjs'
 import pmKeyMutex from 'wsemi/src/pmKeyMutex.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import isday from 'wsemi/src/isday.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
 import chkPath from 'wsemi/src/chkPath.mjs'
+import chkValues from 'wsemi/src/chkValues.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import fsRealPath from 'wsemi/src/fsRealPath.mjs'
-import { takeTimers, isStopped } from './timers.mjs'
+import { takeTimers, isStopped, isAsyncSignal } from './timers.mjs'
 import { KINDS, createRequester, keyOfUrl, snapReq } from './request.mjs'
 import { isAdapter, hasBuckets } from './adapter.mjs'
 import { RUN_KEYS, toEndpoint, showCode, showId } from './opts.mjs'
@@ -14,6 +17,7 @@ import { unitFiles, readUnit, makeHead, writeUnit, writeHead } from './unitStore
 
 
 //units, 單位迴圈(列單位 → 判斷已存 → 取得 → 驗證 → 提交 → 記帳; 設計報告§6.3): 迴圈不判斷任何來源, 只經鉤子詢問
+//鉤子之回傳一律等待(可為同步之值或Promise, 結果與次序相同; 拒絕同拋錯), 只有gateKeyOf與classifyStatus須同步(見request.mjs)
 //失敗政策: 單位失敗記入failed、續抓他單位; 停抓只停同鍵(或分類帶halt:'source'者停同來源), 其後之單位記為notRequested; 提交依鍵(replace: 新鍵集須涵蓋舊鍵集; merge: 以穩定鍵合併、舊鍵保留), 兩型皆不自動刪除舊鍵(原則3); 寫前以checkStored驗新本體, 新舊本體位元組相同不寫
 
 
@@ -48,42 +52,16 @@ let snapOf = (o, keys) => {
 }
 
 
-//copyIf, 逐一檢測元素並複製陣列(空洞為undefined, 同受檢測; 首個不合即止); 非陣列、有不合者或讀取拋錯回傳null
-let copyIf = (v, ok) => {
-    try {
-        if (!Array.isArray(v)) {
-            return null
-        }
-        let r = []
-        for (let i = 0; i < v.length; i++) {
-            let e = v[i]
-            if (!ok(e)) {
-                return null
-            }
-            r.push(e)
-        }
-        return r
-    }
-    catch (err) {
-        return null
-    }
-}
+//chkRoot, 資料根目錄(settings.root、ctx.root)之純空白、純空白段與NUL之檢測(同wsemi之chkPath): 回傳固定訊息(合格為''); 非字串與空字串由呼叫端以其絕對路徑之檢測拒絕. winName為true者(寫入用)另拒Windows保留名與以點、空白結尾之段(只於Windows判定)
+let chkRoot = (v, name, winName) => (typeof v === 'string' && v !== '' ? chkPath(v, name, { nonBlank: true, winName }) : '')
 
 
-//chkRoot, 資料根目錄(settings.root、ctx.root)之純空白、純空白段與NUL之檢測(同wsemi之chkPath): 回傳固定訊息(合格為''); 非字串與空字串由呼叫端以其絕對路徑之檢測拒絕
-let chkRoot = (v, name) => (typeof v === 'string' && v !== '' ? chkPath(v, name, { nonBlank: true }) : '')
+//exactOf, 網址是否照所給使用而不補結尾斜線(o為settings或ctx之快照, name為其名; endpointExact未給、null為false); 給了而非布林者拋指明該鍵之固定訊息
+let exactOf = (o, name) => getOptReader('w-dwdata-source', o, { name, nested: true }).strict('endpointExact', false, isbol, 'a boolean')
 
 
-//exactOf, 網址是否照所給使用而不補結尾斜線(settings.endpointExact、ctx.endpointExact; 未給、null為false); 給了而非布林者拋指明該鍵之固定訊息
-let exactOf = (v, name) => {
-    if (v === undefined || v === null) {
-        return false
-    }
-    if (typeof v !== 'boolean') {
-        throw new Error(`invalid ${name}: must be a boolean`)
-    }
-    return v
-}
+//MSG_SIGNAL, signal.stopped()回傳Promise(或他種thenable): 須同步回傳(每次送出前立即判定), 於連網與建夾之前拒絕
+let MSG_SIGNAL = 'invalid signal.stopped: must be a function that returns a boolean, not a promise'
 
 
 //mutex, 同一行程內同一報表資料夾之存檔互斥
@@ -103,10 +81,10 @@ let AT_UNKNOWN = new Date(0).toISOString()
 
 
 //normKeys, keysOf之回傳驗為不重複之字串陣列(不合回傳null)
-let normKeys = (adapter, parsed) => {
+let normKeys = async (adapter, parsed) => {
     let ks = null
     try {
-        ks = adapter.keysOf(parsed)
+        ks = await adapter.keysOf(parsed)
         if (!Array.isArray(ks)) {
             return null
         }
@@ -135,9 +113,9 @@ let diff = (a, b) => {
 
 
 //safeCheck, 呼叫checkStored(拋錯或回傳不合皆為 { ok: false })
-let safeCheck = (adapter, body, head, unit, codes) => {
+let safeCheck = async (adapter, body, head, unit, codes) => {
     try {
-        let ck = adapter.checkStored(body, head, unit, codes)
+        let ck = await adapter.checkStored(body, head, unit, codes)
         if (isPlainObj(ck) && ck.ok === true) {
             return { ok: true, parsed: ck.parsed }
         }
@@ -150,9 +128,9 @@ let safeCheck = (adapter, body, head, unit, codes) => {
 
 
 //isOpenSafe, 呼叫isOpen(unit, env, stored); 拋錯者視為開放中(重取, 不靜默略過)
-let isOpenSafe = (adapter, u, env, stored) => {
+let isOpenSafe = async (adapter, u, env, stored) => {
     try {
-        return adapter.isOpen(u, env, stored) === true
+        return await adapter.isOpen(u, env, stored) === true
     }
     catch (err) {
         return true
@@ -315,20 +293,22 @@ let runFetch = async (run, adapter, unitKey, req, classify, opt) => {
 /**
  * 建立鉤子之環境(內部使用)：from、to(請求範圍；日期或null)、now、today(來源時區之今日)、timeGrace、endpoint、fdSource(來源資料夾；不存檔時為null)、cache(本報表一輪內之Map；listUnits與各單位之obtain共用)、shared(同一次呼叫內同一來源之各報表共用之Map；如交易日曆等輔助資料，不跨呼叫留存)、needed(本輪須取之單位鍵；listUnits與第一段時為[])、clock、stopped()、fetch(req, classify, opt)(opt.label為紀錄用之請求標籤)、stored(key)、storedKeys(state)、readStored(key)(本輪第一段讀到之已存狀態，見runSave)。
  *
+ * @async
  * @function makeEnv
  * @param {Object} run - newRun之回傳
  * @param {Object} adapter - 鉤子
  * @param {Object} base - { from, to, endpoint, fdSource, cache, needed, forceDays, stored(Map), readStored(fn) }
  * @param {String|null} unitKey - 單位鍵
- * @returns {Object} 回傳凍結之環境
+ * @returns {Promise} resolve回傳凍結之環境(clock.dayOf可為async)
  */
-let makeEnv = (run, adapter, base, unitKey) => {
+let makeEnv = async (run, adapter, base, unitKey) => {
     let now = run.timers.now()
+    let today = await adapter.clock.dayOf(now)
     return Object.freeze({
         from: base.from,
         to: base.to,
         now,
-        today: adapter.clock.dayOf(now),
+        today,
         timeGrace: run.rs.timeGrace,
         endpoint: base.endpoint,
         fdSource: base.fdSource,
@@ -367,7 +347,7 @@ let storedOf = (ex) => {
 
 //listOf, 呼叫listUnits並驗其回傳: 單位鍵經isUnitKey且可為檔名之一段, 依鍵排序去重; 不合之單位記入failed(kind為'invalidUnit')
 let listOf = async (run, adapter, base) => {
-    let lu = await adapter.listUnits(makeEnv(run, adapter, base, null))
+    let lu = await adapter.listUnits(await makeEnv(run, adapter, base, null))
     if (!isPlainObj(lu) || !Array.isArray(lu.units)) {
         throw new Error('invalid listUnits result')
     }
@@ -377,7 +357,7 @@ let listOf = async (run, adapter, base) => {
         let k = isPlainObj(u) ? u.key : undefined
         let ok = false
         try {
-            ok = typeof k === 'string' && adapter.isUnitKey(k) === true && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(k)
+            ok = typeof k === 'string' && await adapter.isUnitKey(k) === true && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(k)
         }
         catch (err) {
             ok = false
@@ -407,9 +387,9 @@ let listOf = async (run, adapter, base) => {
 
 
 //bucketOfSafe, 分桶(null或可為資料夾名之一段); 不合回傳undefined
-let bucketOfSafe = (adapter, key) => {
+let bucketOfSafe = async (adapter, key) => {
     try {
-        let b = adapter.bucketOf(key)
+        let b = await adapter.bucketOf(key)
         if (b === null) {
             return null
         }
@@ -467,11 +447,11 @@ let saveAdapterCore = async (run, g, s, res) => {
             console.log(`get ${adapter.source} report[${adapter.report}] unit[${showId(u.key)}] ${msg}`)
         }
     }
-    let noteMissing = (u, parsed) => {
+    let noteMissing = async (u, parsed) => {
         for (let ds of g.datasets) {
             let m = false
             try {
-                m = adapter.isMissing(parsed, ds) === true
+                m = await adapter.isMissing(parsed, ds) === true
             }
             catch (err) {
                 m = false
@@ -487,7 +467,7 @@ let saveAdapterCore = async (run, g, s, res) => {
         if (typeof key !== 'string' || !base.stored.has(key)) {
             return null
         }
-        let bucket = bucketOfSafe(adapter, key)
+        let bucket = await bucketOfSafe(adapter, key)
         if (bucket === undefined) {
             return null
         }
@@ -496,7 +476,7 @@ let saveAdapterCore = async (run, g, s, res) => {
         if (ex.state !== 'ok' || ex.head.state !== 'data') {
             return null
         }
-        let ck = safeCheck(adapter, ex.body, ex.head, u, null)
+        let ck = await safeCheck(adapter, ex.body, ex.head, u, null)
         return ck.ok ? ck.parsed : null
     }
     let lu = null
@@ -512,7 +492,7 @@ let saveAdapterCore = async (run, g, s, res) => {
     let force = new Set()
     for (let d of s.refetchDays) {
         try {
-            let k = adapter.unitKeyOfDay(d)
+            let k = await adapter.unitKeyOfDay(d)
             if (typeof k === 'string') {
                 force.add(k)
             }
@@ -533,17 +513,21 @@ let saveAdapterCore = async (run, g, s, res) => {
         if (isStopped(run.signal)) {
             break
         }
-        let bucket = bucketOfSafe(adapter, u.key)
+        let bucket = await bucketOfSafe(adapter, u.key)
         if (bucket === undefined) {
             fail(u.key, 'invalidUnit')
             continue
         }
         let files = unitFiles(fdSource, adapter.dir, bucket, u.key)
+        if (chkPath(files.fpBody, 'unit', { winName: true }) !== '') {
+            fail(u.key, 'invalidUnit') //分桶為Windows保留名或以點結尾: 寫檔函數必拒, 於取得之前即記(只於Windows判定)
+            continue
+        }
         let want = { source: adapter.source, report: adapter.report, unit: u.key, fmt: adapter.fmt, endpoint }
         let ex = await readUnit(files, want)
         let exParsed = null
         if (ex.state === 'ok') {
-            let ck = safeCheck(adapter, ex.body, ex.head, u, new Set())
+            let ck = await safeCheck(adapter, ex.body, ex.head, u, new Set())
             if (ck.ok) {
                 exParsed = ck.parsed
             }
@@ -561,14 +545,14 @@ let saveAdapterCore = async (run, g, s, res) => {
         if (ex.state === 'bad' && ex.why === 'endpoint' && ex.body !== null && ex.head.state !== 'data') {
             //合格之記號而只有端點不同(雜湊與大小皆合): 可由新記號取代(無資料可失), 不作為資料之基準
             let mh = { ...ex.head, source: adapter.source, report: adapter.report, unit: u.key, fmt: adapter.fmt }
-            marker = safeCheck(adapter, ex.body, mh, u, new Set()).ok
+            marker = (await safeCheck(adapter, ex.body, mh, u, new Set())).ok
         }
         let guard = false
         let gh = null
         if (ex.state === 'bad' && ex.body !== null && !marker) {
             //表頭不符(雜湊、大小、端點)或只有本體而本體仍可解析者, 作為依鍵提交之基準(重抓, 但不致因壞檔而丟失舊鍵)
             gh = { ...(ex.head || {}), source: adapter.source, report: adapter.report, unit: u.key, fmt: adapter.fmt, state: 'data' }
-            let ck = safeCheck(adapter, ex.body, gh, u, new Set())
+            let ck = await safeCheck(adapter, ex.body, gh, u, new Set())
             if (ck.ok) {
                 exParsed = ck.parsed
                 guard = true
@@ -586,7 +570,7 @@ let saveAdapterCore = async (run, g, s, res) => {
         }
         let { u, files, ex, exParsed, guard, gh, marker } = sn
         let st0 = base.stored.get(u.key)
-        let open = st0.fetchedAt === AT_UNKNOWN || isOpenSafe(adapter, u, makeEnv(run, adapter, base, u.key), st0)
+        let open = st0.fetchedAt === AT_UNKNOWN || await isOpenSafe(adapter, u, await makeEnv(run, adapter, base, u.key), st0)
         let forced = force.has(u.key) || open
         if (ex.state === 'ok' && !forced) {
             let st = ex.head.state
@@ -594,7 +578,7 @@ let saveAdapterCore = async (run, g, s, res) => {
             if (st === 'data' && s.recheckMissing) {
                 for (let ds of g.datasets) {
                     try {
-                        recheck = recheck || adapter.isMissing(exParsed, ds) === true
+                        recheck = recheck || await adapter.isMissing(exParsed, ds) === true
                     }
                     catch (err) {
                         recheck = true
@@ -603,7 +587,7 @@ let saveAdapterCore = async (run, g, s, res) => {
             }
             if (st === 'data' && !recheck) {
                 res.nSkipped++
-                noteMissing(u, exParsed)
+                await noteMissing(u, exParsed)
                 emit(u, 'skipped')
                 continue
             }
@@ -624,7 +608,7 @@ let saveAdapterCore = async (run, g, s, res) => {
         //須取之單位: 既有資料以codes為null重驗一次取完整之parsed(keysOf、mergeBodies用之; 第一段為效能只以空Set驗)
         let full = null
         if ((ex.state === 'ok' && ex.head.state === 'data') || guard) {
-            let ck = safeCheck(adapter, ex.body, guard ? gh : ex.head, u, null)
+            let ck = await safeCheck(adapter, ex.body, guard ? gh : ex.head, u, null)
             full = ck.ok ? ck.parsed : null
         }
         if (ex.state === 'ok' && ex.head.state === 'data' && full === null) {
@@ -645,14 +629,14 @@ let saveAdapterCore = async (run, g, s, res) => {
         }
         let { u, files, ex, exParsed, guard, hasOld, open, protect } = nd
         let hasData = hasOld
-        let refresh = (body, state) => {
+        let refresh = async (body, state) => {
             //開放中而重取、本體位元組相同: 以新之取得時刻再問isOpen, 轉為false者只更新表頭(記下已於單位結束後取得; 否則每輪重取不止)
             if (!open) {
                 return 'unchanged'
             }
             let st = Object.freeze({ state, fetchedAt: new Date(tAt).toISOString() })
             let b2 = { ...base, stored: new Map(base.stored).set(u.key, st) } //重判時env.stored(該單位)與第三參數一致
-            if (isOpenSafe(adapter, u, makeEnv(run, adapter, b2, u.key), st)) {
+            if (await isOpenSafe(adapter, u, await makeEnv(run, adapter, b2, u.key), st)) {
                 return 'unchanged'
             }
             let w = writeHead(files, headOf(body, state))
@@ -678,11 +662,11 @@ let saveAdapterCore = async (run, g, s, res) => {
             }
             return true
         }
-        let saved = (parsed) => {
+        let saved = async (parsed) => {
             res.nSaved++
             res.first = res.first === null || u.key < res.first ? u.key : res.first
             res.last = res.last === null || u.key > res.last ? u.key : res.last
-            noteMissing(u, parsed)
+            await noteMissing(u, parsed)
             emit(u, 'saved')
             show(u, 'saved')
         }
@@ -692,7 +676,7 @@ let saveAdapterCore = async (run, g, s, res) => {
         let tAt = run.timers.now()
         let o = null
         try {
-            o = await adapter.obtain(u, makeEnv(run, adapter, base, u.key))
+            o = await adapter.obtain(u, await makeEnv(run, adapter, base, u.key))
         }
         catch (err) {
             fail(u.key, 'obtainError')
@@ -712,12 +696,12 @@ let saveAdapterCore = async (run, g, s, res) => {
                 continue
             }
             let head = headOf(o.body, 'data')
-            let ck = safeCheck(adapter, o.body, head, u, null)
+            let ck = await safeCheck(adapter, o.body, head, u, null)
             if (!ck.ok) {
                 fail(u.key, 'invalidBody') //寫前驗新本體(X12): 不合不寫
                 continue
             }
-            let newKeys = normKeys(adapter, ck.parsed)
+            let newKeys = await normKeys(adapter, ck.parsed)
             if (newKeys === null) {
                 fail(u.key, 'invalidKeys')
                 continue
@@ -729,10 +713,10 @@ let saveAdapterCore = async (run, g, s, res) => {
                 if (newKeys.length > 0) {
                     rec(res.added, newKeys.length)
                 }
-                saved(ck.parsed)
+                await saved(ck.parsed)
                 continue
             }
-            let oldKeys = normKeys(adapter, exParsed)
+            let oldKeys = await normKeys(adapter, exParsed)
             if (oldKeys === null) {
                 fail(u.key, 'invalidKeys')
                 continue
@@ -741,17 +725,17 @@ let saveAdapterCore = async (run, g, s, res) => {
                 let lost = diff(oldKeys, newKeys)
                 if (lost.length > 0) {
                     res.shrunk.push({ source: adapter.source, report: adapter.report, unit: u.key, nOld: oldKeys.length, nNew: newKeys.length, nLost: lost.length })
-                    noteMissing(u, exParsed)
+                    await noteMissing(u, exParsed)
                     emit(u, 'shrunk')
                     continue
                 }
                 if (!guard && o.body.equals(ex.body)) {
-                    let rf = refresh(o.body, 'data')
+                    let rf = await refresh(o.body, 'data')
                     if (rf === 'failed') {
                         continue
                     }
                     res.nUnchanged++
-                    noteMissing(u, ck.parsed)
+                    await noteMissing(u, ck.parsed)
                     emit(u, rf)
                     continue
                 }
@@ -765,13 +749,13 @@ let saveAdapterCore = async (run, g, s, res) => {
                 else {
                     rec(res.changed, null)
                 }
-                saved(ck.parsed)
+                await saved(ck.parsed)
                 continue
             }
             //merge
             let m = null
             try {
-                m = adapter.mergeBodies(exParsed, ck.parsed)
+                m = await adapter.mergeBodies(exParsed, ck.parsed)
             }
             catch (err) {
                 m = null
@@ -781,8 +765,8 @@ let saveAdapterCore = async (run, g, s, res) => {
                 continue
             }
             let mHead = headOf(m.body, 'data')
-            let ck2 = safeCheck(adapter, m.body, mHead, u, null)
-            let mKeys = ck2.ok ? normKeys(adapter, ck2.parsed) : null
+            let ck2 = await safeCheck(adapter, m.body, mHead, u, null)
+            let mKeys = ck2.ok ? await normKeys(adapter, ck2.parsed) : null
             let union = new Set([...oldKeys, ...newKeys])
             let newSet = new Set(newKeys)
             let both = new Set(oldKeys.filter((k) => newSet.has(k)))
@@ -798,12 +782,12 @@ let saveAdapterCore = async (run, g, s, res) => {
             //舊鍵不在新回應(notInResponse)者取得時刻不前進: 開放中之單位仍開放, 每輪重取並回報, 至使用者處置
             let keepAt = notIn.length > 0 && open && ex.state === 'ok' && typeof ex.head.fetchedAt === 'string'
             if (!guard && m.body.equals(ex.body)) {
-                let rf = notIn.length > 0 ? 'unchanged' : refresh(m.body, 'data')
+                let rf = notIn.length > 0 ? 'unchanged' : await refresh(m.body, 'data')
                 if (rf === 'failed') {
                     continue
                 }
                 res.nUnchanged++
-                noteMissing(u, ck2.parsed)
+                await noteMissing(u, ck2.parsed)
                 emit(u, notIn.length > 0 ? 'notInResponse' : rf)
                 continue
             }
@@ -821,14 +805,14 @@ let saveAdapterCore = async (run, g, s, res) => {
             if (changed.length > 0) {
                 rec(res.changed, changed.length)
             }
-            saved(ck2.parsed)
+            await saved(ck2.parsed)
             continue
         }
 
         if (o.kind === 'empty') {
             let cls = null
             try {
-                cls = adapter.classifyEmpty(u, o.result, run.timers.now())
+                cls = await adapter.classifyEmpty(u, o.result, run.timers.now())
             }
             catch (err) {
                 cls = null
@@ -853,7 +837,7 @@ let saveAdapterCore = async (run, g, s, res) => {
             }
             if (hasData) {
                 //合格之已存資料之單位而本輪回空(closed、notListed、unconfirmed、transient): 不寫、不動原檔, 回報縮減(replace記shrunk, merge記notInResponse; 事件之kind為空回應之類別), transient亦不只計pending(原則3)
-                let oldKeys = normKeys(adapter, exParsed)
+                let oldKeys = await normKeys(adapter, exParsed)
                 if (oldKeys === null) {
                     fail(u.key, 'invalidKeys') //已存本體之鍵不合(與依鍵提交之ok段一致): 無從判斷縮減, 不當成0鍵
                     continue
@@ -873,7 +857,7 @@ let saveAdapterCore = async (run, g, s, res) => {
                     }
                     emit(u, 'notInResponse', cls)
                 }
-                noteMissing(u, exParsed)
+                await noteMissing(u, exParsed)
                 continue
             }
             if (cls === 'transient') {
@@ -883,13 +867,13 @@ let saveAdapterCore = async (run, g, s, res) => {
             }
             let mb = Buffer.isBuffer(o.body) ? o.body : Buffer.alloc(0)
             let head = headOf(mb, cls)
-            let ck = safeCheck(adapter, mb, head, u, new Set())
+            let ck = await safeCheck(adapter, mb, head, u, new Set())
             if (!ck.ok) {
                 fail(u.key, 'invalidBody')
                 continue
             }
             if (ex.state === 'ok' && ex.head.state === cls && mb.equals(ex.body)) {
-                let rf = refresh(mb, cls)
+                let rf = await refresh(mb, cls)
                 if (rf === 'failed') {
                     continue
                 }
@@ -930,9 +914,9 @@ let saveAdapterCore = async (run, g, s, res) => {
 
 
 //rowsOfSafe, 呼叫rowsOf(拋錯或非陣列回傳null; 來源之錯誤原文不外露, V20)
-let rowsOfSafe = (adapter, parsed, dataset, range) => {
+let rowsOfSafe = async (adapter, parsed, dataset, range) => {
     try {
-        let rs = adapter.rowsOf(parsed, dataset, range)
+        let rs = await adapter.rowsOf(parsed, dataset, range)
         return Array.isArray(rs) ? rs : null
     }
     catch (err) {
@@ -960,13 +944,13 @@ let runSettingsOf = (v) => {
 /**
  * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(寫到一半、缺表頭、雜湊或大小不符、端點不同、完整解析不過；只有端點不同之合格記號除外)而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，不論其本體可否解析：不寫記號、不動原檔，記入failed(kind為'unrepaired')；其中本體仍可解析者只在來源回有資料時作為依鍵提交之基準。合格之已存資料之單位而本輪回空為上列四類者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))。'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)，只有已存之檔不合格且本體不可解析者記為unrepaired。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
  * 本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)；由不合格之已存檔補回表頭而有舊鍵不在新回應者，原取得時刻無從得知，記為'1970-01-01T00:00:00.000Z'，帶此值之單位不問isOpen而一律視為開放中(每輪重取並回報，至新回應涵蓋全部舊鍵或使用者處置)。
- * 設定不合即reject固定訊息(不帶值)，指明不合之鍵；root為純空白或含純空白段者亦拒絕，先於任何建夾與請求。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用(endpointExact為true者照所給之路徑，不補結尾斜線；適用於本次之全部來源)。
+ * 設定不合即reject固定訊息(不帶值)，指明不合之鍵；root為純空白、含純空白段，或(於Windows)含保留名或以點、空白結尾之段者亦拒絕，先於任何建夾與請求；分桶(bucketOf之回傳)同此規則，不合之單位記入failed(kind為'invalidUnit')而不取得。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用(endpointExact為true者照所給之路徑，不補結尾斜線；適用於本次之全部來源)。
  *
  * @async
  * @function runSave
  * @param {Array} groups - [{ adapter(defineAdapter之回傳), datasets(該鉤子之datasets之子集，非空) }]
  * @param {Object} settings - { root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線，須與readEndpoint之settings.exact一致), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }
- * @param {Object} [signal=null] - { stopped(), onStop(cb), onTrace }(createSync之各輪所給；signal帶onTrace者取代settings.run.onTrace，故經createSync時觀察回調須給createSync)
+ * @param {Object} [signal=null] - { stopped(), onStop(cb), onTrace }(stopped須同步回傳布林值，回傳Promise者於連網前reject固定訊息；createSync之各輪所給；signal帶onTrace者取代settings.run.onTrace，故經createSync時觀察回調須給createSync)
  * @returns {Promise} resolve回傳結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }：status為'failed'(有失敗之單位)、'anomaly'(無失敗而有shrunk或notInResponse)、'saved'(有寫檔)或'upToDate'；stopped為本輪是否被停止(其後之單位未處理)；fd(含資料名稱之路徑)與haltedKeys(節制鍵，預設為主機)為結構欄位，使用端勿整份印入紀錄；first與last為本輪寫入資料之單位(計入nSaved者)中最早與最晚之單位鍵，沒有者為null，只寫空回應之記號者不計(其數見nMarked)；added與changed為 [{ source, report, unit, n }](n為鍵數；replace之changed之n為null，表示鍵未減而本體改變)；failed為 [{ source, report, unit, kind, httpStatus, attempts, request }](request為該失敗所屬之env.fetch之序號〔本次呼叫內自1起〕，一請求供多單位而失敗者各筆帶同一序號；非請求之失敗為null)；missing為 [{ dataset, unit }]；shrunk為 [{ source, report, unit, nOld, nNew, nLost }]；notInResponse為 [{ source, report, unit, n }]；unavailable為 [{ source, report, unit }]
  * @example
  *
@@ -983,24 +967,24 @@ let runSave = async (groups, settings, signal = null) => {
     }
     let gs = Array.from(groups).map((g, i) => {
         let q = snapOf(g, ['adapter', 'datasets'])
-        let datasets = q !== null && isAdapter(q.adapter) ? copyIf(q.datasets, (d) => q.adapter.datasets.includes(d)) : null
-        if (datasets === null || datasets.length < 1) {
+        let datasets = q !== null && isAdapter(q.adapter) ? chkValues(q.datasets, 'S3', 'datasets', { list: q.adapter.datasets, nonEmpty: true }) : null
+        if (datasets === null || !datasets.ok) {
             throw new Error(`invalid groups[${i}]: must be { adapter, datasets } with an adapter from defineAdapter and a non-empty subset of its datasets`)
         }
-        return { adapter: q.adapter, datasets }
+        return { adapter: q.adapter, datasets: datasets.vs }
     })
     let s = snapOf(settings, ['root', 'endpoints', 'endpointExact', 'from', 'to', 'refetchDays', 'refetchRecent', 'recheckMissing', 'run', 'timers'])
     if (s === null) {
         throw new Error('invalid settings: must be a readable object')
     }
-    let msgRoot = chkRoot(s.root, 'settings.root')
+    let msgRoot = chkRoot(s.root, 'settings.root', true)
     if (msgRoot !== '') {
         throw new Error(msgRoot)
     }
     if (typeof s.root !== 'string' || !path.isAbsolute(s.root)) {
         throw new Error('invalid settings.root: must be an absolute path')
     }
-    let exact = exactOf(s.endpointExact, 'settings.endpointExact')
+    let exact = exactOf(s, 'settings')
     let sources = [...new Set(gs.map((g) => g.adapter.source))]
     let endpoints = snapOf(s.endpoints, sources)
     if (endpoints !== null) {
@@ -1016,8 +1000,8 @@ let runSave = async (groups, settings, signal = null) => {
             throw new Error(`invalid settings.${k}: must be a date string YYYY-MM-DD or null`)
         }
     }
-    let refetchDays = copyIf(s.refetchDays, isday)
-    if (refetchDays === null) {
+    let refetchDays = chkValues(s.refetchDays, 'T1', 'settings.refetchDays')
+    if (!refetchDays.ok) {
         throw new Error('invalid settings.refetchDays: must be the result of readRefetch')
     }
     if (!Number.isSafeInteger(s.refetchRecent) || s.refetchRecent < 0) {
@@ -1031,8 +1015,11 @@ let runSave = async (groups, settings, signal = null) => {
         throw new Error('invalid settings.run: must be the result of readRun')
     }
     let timers = takeTimers(s.timers, 'settings.timers')
+    if (isAsyncSignal(signal)) {
+        throw new Error(MSG_SIGNAL)
+    }
     let run = newRun(rs, timers, signal)
-    let ss = { root: s.root, endpoints, from: s.from, to: s.to, refetchDays, refetchRecent: s.refetchRecent, recheckMissing: s.recheckMissing }
+    let ss = { root: s.root, endpoints, from: s.from, to: s.to, refetchDays: refetchDays.vs, refetchRecent: s.refetchRecent, recheckMissing: s.recheckMissing }
     let res = {
         status: 'failed',
         stopped: false,
@@ -1098,7 +1085,7 @@ let runSave = async (groups, settings, signal = null) => {
  * @function runDownload
  * @param {Object} adapter - defineAdapter之回傳
  * @param {Object} ctx - { endpoint(同readEndpoint之規則，正規化後使用), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線), from, to(日期), dataset, run(readRun之回傳), timers(選用) }
- * @param {Object} [signal=null] - { stopped(), onStop(cb) }
+ * @param {Object} [signal=null] - { stopped(), onStop(cb) }(stopped同runSave)
  * @returns {Promise} resolve回傳 { ok, rows, kind }(rows依單位鍵遞增；失敗時rows為null、kind為失敗之分類)
  */
 let runDownload = async (adapter, _ctx, signal = null) => {
@@ -1106,13 +1093,16 @@ let runDownload = async (adapter, _ctx, signal = null) => {
         throw new Error('invalid adapter: must be a result of defineAdapter')
     }
     let ctx = snapOf(_ctx, ['endpoint', 'endpointExact', 'from', 'to', 'dataset', 'run', 'timers'])
-    let exact = ctx === null ? false : exactOf(ctx.endpointExact, 'ctx.endpointExact')
+    let exact = ctx === null ? false : exactOf(ctx, 'ctx')
     let endpoint = ctx === null ? null : toEndpoint(ctx.endpoint, { exact })
     let rs = ctx === null ? null : runSettingsOf(ctx.run)
     if (endpoint === null || rs === null || !isday(ctx.from) || !isday(ctx.to) || !adapter.datasets.includes(ctx.dataset)) {
         throw new Error('invalid ctx: must be { endpoint, from, to, dataset, run }')
     }
     let timers = takeTimers(ctx.timers, 'ctx.timers')
+    if (isAsyncSignal(signal)) {
+        throw new Error(MSG_SIGNAL)
+    }
     let run = newRun(rs, timers, signal)
     let base = { from: ctx.from, to: ctx.to, endpoint, fdSource: null, cache: new Map(), needed: Object.freeze([]), forceDays: Object.freeze([]), stored: new Map(), readStored: async () => null } //下載不讀已存之檔: stored恆null
     let lu = null
@@ -1133,7 +1123,7 @@ let runDownload = async (adapter, _ctx, signal = null) => {
         }
         let o = null
         try {
-            o = await adapter.obtain(u, makeEnv(run, adapter, base, u.key))
+            o = await adapter.obtain(u, await makeEnv(run, adapter, base, u.key))
         }
         catch (err) {
             return { ok: false, rows: null, kind: 'obtainError' }
@@ -1153,11 +1143,11 @@ let runDownload = async (adapter, _ctx, signal = null) => {
             return { ok: false, rows: null, kind: k }
         }
         let head = makeHead(o.body, { source: adapter.source, report: adapter.report, unit: u.key, state: 'data', fmt: adapter.fmt, endpoint, fetchedAt: new Date(timers.now()).toISOString() })
-        let ck = safeCheck(adapter, o.body, head, u, null)
+        let ck = await safeCheck(adapter, o.body, head, u, null)
         if (!ck.ok) {
             return { ok: false, rows: null, kind: 'invalidBody' }
         }
-        let got = rowsOfSafe(adapter, ck.parsed, ctx.dataset, { from: ctx.from, to: ctx.to })
+        let got = await rowsOfSafe(adapter, ck.parsed, ctx.dataset, { from: ctx.from, to: ctx.to })
         if (got === null) {
             return { ok: false, rows: null, kind: 'rowsError' }
         }
@@ -1186,7 +1176,7 @@ let runRead = async (adapter, _ctx) => {
         throw new Error('invalid adapter: must be a result of defineAdapter')
     }
     let ctx = snapOf(_ctx, ['root', 'from', 'to', 'dataset', 'codes'])
-    let msgRoot = ctx === null ? '' : chkRoot(ctx.root, 'ctx.root')
+    let msgRoot = ctx === null ? '' : chkRoot(ctx.root, 'ctx.root', false)
     if (msgRoot !== '') {
         throw new Error(msgRoot)
     }
@@ -1199,13 +1189,13 @@ let runRead = async (adapter, _ctx) => {
     }
     let fdSource = path.join(ctx.root, adapter.source)
     let dir = path.join(fdSource, ...adapter.dir)
-    let keyOfDay = (d) => {
+    let keyOfDay = async (d) => {
         if (d === null) {
             return null
         }
         let k = null
         try {
-            k = adapter.unitKeyOfDay(d)
+            k = await adapter.unitKeyOfDay(d)
         }
         catch (err) {
             k = null
@@ -1215,8 +1205,8 @@ let runRead = async (adapter, _ctx) => {
         }
         return k
     }
-    let keyFrom = keyOfDay(ctx.from)
-    let keyTo = keyOfDay(ctx.to)
+    let keyFrom = await keyOfDay(ctx.from)
+    let keyTo = await keyOfDay(ctx.to)
     let errFolder = (err) => new Error(`can not read data folder: report[${adapter.report}] code[${showCode(err && err.code)}]`)
     let entries = null
     try {
@@ -1239,9 +1229,9 @@ let runRead = async (adapter, _ctx) => {
         }
         return null
     }
-    let isKey = (k) => {
+    let isKey = async (k) => {
         try {
-            return k !== null && adapter.isUnitKey(k) === true
+            return k !== null && await adapter.isUnitKey(k) === true
         }
         catch (err) {
             return false
@@ -1282,14 +1272,14 @@ let runRead = async (adapter, _ctx) => {
         let t = await typeOf(dir, e)
         if (t === 'file') {
             let k = keyOfName(e.name)
-            if (isKey(k) && bucketOfSafe(adapter, k) === null && inRange(k)) {
+            if (await isKey(k) && await bucketOfSafe(adapter, k) === null && inRange(k)) {
                 add(k, null)
             }
         }
         else if (isPlainObj(t)) {
             //目標無法判定之連結: 為根層之單位檔(鍵合且無分桶)者照列(範圍內; 交讀取判定, 讀不到即reject can not read data file, 同存檔之readError); 其他者於可能有分桶之報表可能為分桶夾, 同資料夾無法讀取而reject(不靜默漏讀); 無分桶之報表略過(不可能遮住單位)
             let k = keyOfName(e.name)
-            if (isKey(k) && bucketOfSafe(adapter, k) === null) {
+            if (await isKey(k) && await bucketOfSafe(adapter, k) === null) {
                 if (inRange(k)) {
                     add(k, null)
                 }
@@ -1315,7 +1305,7 @@ let runRead = async (adapter, _ctx) => {
                 if (tf !== 'file' && !isPlainObj(tf)) {
                     continue //與單位檔同名之資料夾、目標不存在之連結略過(與根層一致)
                 }
-                if (isKey(k) && bucketOfSafe(adapter, k) === e.name && inRange(k)) {
+                if (await isKey(k) && await bucketOfSafe(adapter, k) === e.name && inRange(k)) {
                     add(k, e.name)
                 }
             }
@@ -1333,7 +1323,7 @@ let runRead = async (adapter, _ctx) => {
         for (let i = 0; i < 2 && !ck.ok; i++) {
             //不合者重讀一次: 與進行中之存檔(先換本體後換表頭)交錯時之暫時不配對, 不誤報為壞檔
             ex = await readUnit(files, want)
-            ck = ex.state === 'ok' ? safeCheck(adapter, ex.body, ex.head, u, codes) : { ok: false }
+            ck = ex.state === 'ok' ? await safeCheck(adapter, ex.body, ex.head, u, codes) : { ok: false }
         }
         if (ex.state === 'error') {
             throw new Error(`can not read data file: report[${adapter.report}] unit[${showId(f.key)}] code[${showCode(ex.code)}]`)
@@ -1342,7 +1332,7 @@ let runRead = async (adapter, _ctx) => {
             throw new Error(`invalid data file: must be a complete file written by the save function (save again to fetch it), report[${adapter.report}] unit[${showId(f.key)}]`)
         }
         if (ex.head.state === 'data') {
-            let rs = rowsOfSafe(adapter, ck.parsed, ctx.dataset, { from: ctx.from, to: ctx.to })
+            let rs = await rowsOfSafe(adapter, ck.parsed, ctx.dataset, { from: ctx.from, to: ctx.to })
             if (rs === null) {
                 throw new Error(`can not convert rows: report[${adapter.report}] unit[${showId(f.key)}]`) //來源之錯誤原文不外露(V20)
             }
@@ -1351,7 +1341,7 @@ let runRead = async (adapter, _ctx) => {
             }
             let m = false
             try {
-                m = adapter.isMissing(ck.parsed, ctx.dataset) === true
+                m = await adapter.isMissing(ck.parsed, ctx.dataset) === true
             }
             catch (err) {
                 m = false

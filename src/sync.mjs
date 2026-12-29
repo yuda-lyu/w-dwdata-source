@@ -1,7 +1,9 @@
 import getTrace from 'wsemi/src/getTrace.mjs'
 import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import { takeTimers } from './timers.mjs'
+import { dropThenable } from './thenable.mjs'
 import { RE_ID } from './request.mjs'
 
 
@@ -9,7 +11,7 @@ import { RE_ID } from './request.mjs'
 
 
 /**
- * 建立定時同步之任務(工廠；設定不合即同步拋固定訊息)。runRound(signal)執行一輪並回傳Promise(resolve值之status與kind供syncDone事件)；signal為 { stopped(), onStop(cb), onTrace }：stopped()於stop後為true(其後再run亦不使舊輪恢復)，onStop(cb)登記stop時之回呼(回傳取消登記之函數)，onTrace為stop後即不再轉呼叫之觀察回調(未給onTrace時為null)。
+ * 建立定時同步之任務(工廠；設定不合即同步拋固定訊息)。runRound(signal)執行一輪並回傳Promise(resolve值之status與kind供syncDone事件)；signal為 { stopped(), onStop(cb), onTrace }：stopped()於stop後為true(其後再run亦不使舊輪恢復)，onStop(cb)登記stop時之回呼(回傳取消登記之函數；cb之拋錯與非同步之拒絕不影響stop)，onTrace為stop後即不再轉呼叫之觀察回調(未給onTrace時為null)。
  * run：重新起算間隔並立即執行一輪。未曾stop而有進行中之輪者不另開，只重新起算間隔並送syncSkip；進行中之輪已由stop停止而尚未結束者，待其結束(含失敗)後立即開新輪而不等整個間隔，間隔自新輪開始起算，其間多次run只開一次、又stop者不開(待開期間不因run送syncSkip)。於syncDone之回調內呼叫run者立即開新輪。任何時刻至多一輪。
  *
  * @function createSync
@@ -36,22 +38,17 @@ let createSync = (runRound, s) => {
     if (!isPlainObj(s)) {
         throw new Error('invalid s: must be a readable object')
     }
-    let interval = s.timeSyncInterval
+    let rd = getOptReader('w-dwdata-source createSync', s, { name: 's', nested: true })
+    let interval = rd.strictRaw('timeSyncInterval')
     if (!Number.isSafeInteger(interval) || interval < 1 || interval > 2147483647) {
         throw new Error('invalid s.timeSyncInterval: must be an integer from 1 to 2147483647')
     }
-    let label = s.label
+    let label = rd.strictRaw('label')
     if (typeof label !== 'string' || !RE_ID.test(label)) {
         throw new Error('invalid s.label: must be a string of 1 to 32 characters among letters, digits, \'.\', \'-\' and \'_\'')
     }
-    let onTrace = s.onTrace
-    if (onTrace === undefined) {
-        onTrace = null
-    }
-    if (onTrace !== null && typeof onTrace !== 'function') {
-        throw new Error('invalid s.onTrace: must be a function')
-    }
-    let timers = takeTimers(s.timers, 's.timers')
+    let onTrace = rd.strict('onTrace', null, (v) => typeof v === 'function', 'a function')
+    let timers = takeTimers(rd.strictRaw('timers'), 's.timers')
     let h = null
     let busy = false
     let genBusy = 0 //進行中之輪開始時之gen
@@ -100,7 +97,7 @@ let createSync = (runRound, s) => {
                     return () => {}
                 }
                 if (g !== gen) {
-                    cb()
+                    dropThenable(cb())
                     return () => {}
                 }
                 let e = { g, cb }
@@ -175,10 +172,10 @@ let createSync = (runRound, s) => {
         stopCbs.clear()
         for (let e of cbs) {
             try {
-                e.cb()
+                dropThenable(e.cb())
             }
             catch (err) {
-                //回呼之錯誤不影響stop
+                //回呼之錯誤(含非同步之拒絕)不影響stop
             }
         }
     }

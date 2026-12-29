@@ -1,3 +1,6 @@
+import { dropThenable, returnsThenable } from './thenable.mjs'
+
+
 //timers, 時鐘(按實例注入; 設計報告X15): 底層之等待、取時刻、逾時一律經呼叫端給之timers物件, 不經全行程共用之可變物件; 未給時用realTimers(真時鐘)
 
 
@@ -71,7 +74,7 @@ let isTimers = (t) => {
 
 
 /**
- * 取timers之快照(內部使用)：未給(undefined或null)為realTimers；給了須合格，否則拋'invalid <label>: must be an object with functions now, mono, sleep, timeout and cancel'。快照之base為時基之識別(真時鐘為'real'，其他為呼叫端注入之物件本身)，供節制器分開不同時基之狀態；已取之快照原樣回傳(不再包一層，使同一注入物於多次呼叫、各層之請求端共用同一份節制與冷卻)。
+ * 取timers之快照(內部使用)：未給(undefined或null)為realTimers；給了須合格，否則拋'invalid <label>: must be an object with functions now, mono, sleep, timeout and cancel'。now與mono須同步回傳數字：取快照時各呼叫一次，回傳Promise(或他種thenable)者拋'invalid <label>.<now或mono>: must be a function that returns a number, not a promise'。timeout之回傳原樣交回cancel、不解讀，timeout與cancel回傳之拒絕標記為已處理。快照之base為時基之識別(真時鐘為'real'，其他為呼叫端注入之物件本身)，供節制器分開不同時基之狀態；已取之快照原樣回傳(不再包一層，使同一注入物於多次呼叫、各層之請求端共用同一份節制與冷卻)。
  *
  * @function takeTimers
  * @param {*} t - 呼叫端給之timers(或本函數之回傳)
@@ -88,6 +91,11 @@ let takeTimers = (t, label) => {
     if (!isTimers(t)) {
         throw new Error(`invalid ${label}: must be an object with functions now, mono, sleep, timeout and cancel`)
     }
+    for (let k of ['now', 'mono']) {
+        if (returnsThenable(t, k)) {
+            throw new Error(`invalid ${label}.${k}: must be a function that returns a number, not a promise`)
+        }
+    }
     let base = t
     try {
         if (t.base === 'real') {
@@ -97,13 +105,21 @@ let takeTimers = (t, label) => {
     catch (err) {
         base = t
     }
+    let timeout = t.timeout.bind(t)
+    let cancel = t.cancel.bind(t)
     let snap = Object.freeze({
         base,
         now: t.now.bind(t),
         mono: t.mono.bind(t),
         sleep: t.sleep.bind(t),
-        timeout: t.timeout.bind(t),
-        cancel: t.cancel.bind(t),
+        timeout: (fn, ms) => {
+            let h = timeout(fn, ms)
+            dropThenable(h)
+            return h
+        },
+        cancel: (h) => {
+            dropThenable(cancel(h))
+        },
     })
     snapshots().add(snap)
     return snap
@@ -111,7 +127,7 @@ let takeTimers = (t, label) => {
 
 
 /**
- * 可被停止中斷之等待(內部使用)：等ms毫秒(經timers.timeout)，或signal停止時提早結束。signal為 { stopped(), onStop(cb) }(onStop選用，回傳取消登記之函數)；無onStop者不可中斷(仍於開始前檢查stopped)。
+ * 可被停止中斷之等待(內部使用)：等ms毫秒(經timers.timeout)，或signal停止時提早結束。signal為 { stopped(), onStop(cb) }(stopped須同步回傳布林值；onStop選用，回傳取消登記之函數或其Promise)；無onStop者不可中斷(仍於開始前檢查stopped)。
  *
  * @function waitFor
  * @param {Object} timers - takeTimers之回傳
@@ -151,10 +167,14 @@ let waitFor = (timers, ms, signal) => {
 }
 
 
-//isStopped, signal是否已停止(讀取拋錯視為未停)
+//isStopped, signal是否已停止(讀取拋錯視為未停). stopped()須同步回傳: 回傳thenable者各入口已以固定訊息拒絕(isAsyncSignal), 入口之後才回傳thenable者視為已停止(無從得知是否已停, 不再送出請求)
 let isStopped = (signal) => {
     try {
-        return signal !== null && signal !== undefined && typeof signal.stopped === 'function' && signal.stopped() === true
+        if (signal === null || signal === undefined || typeof signal.stopped !== 'function') {
+            return false
+        }
+        let v = signal.stopped()
+        return v === true || dropThenable(v)
     }
     catch (err) {
         return false
@@ -162,20 +182,34 @@ let isStopped = (signal) => {
 }
 
 
-//onStopOf, 登記停止之回呼; 回傳取消登記之函數(其拋錯忽略: 取消失敗不影響等待之結束), signal無onStop或登記失敗者回傳null
+//isAsyncSignal, signal.stopped()是否回傳thenable(供各入口於連網前拒絕; 無signal或無stopped者為false)
+let isAsyncSignal = (signal) => returnsThenable(signal, 'stopped')
+
+
+//callOff, 呼叫取消登記之函數; 其拋錯與非同步之拒絕皆忽略(取消失敗不影響等待之結束)
+let callOff = (off) => {
+    try {
+        if (typeof off === 'function') {
+            dropThenable(off())
+        }
+    }
+    catch (err) {
+        //取消登記之錯誤不影響等待
+    }
+}
+
+
+//onStopOf, 登記停止之回呼; 回傳取消登記之函數, signal無onStop或登記失敗者回傳null. onStop回傳Promise者等待其結果為取消登記之函數(其拒絕視為無此函數)
 let onStopOf = (signal, cb) => {
     try {
         if (signal && typeof signal.onStop === 'function') {
             let off = signal.onStop(cb)
+            if (typeof off === 'function') {
+                return () => callOff(off)
+            }
+            let pm = Promise.resolve(off).catch(() => null)
             return () => {
-                try {
-                    if (typeof off === 'function') {
-                        off()
-                    }
-                }
-                catch (err) {
-                    //取消登記之錯誤不影響等待
-                }
+                pm.then(callOff)
             }
         }
     }
@@ -186,4 +220,4 @@ let onStopOf = (signal, cb) => {
 }
 
 
-export { realTimers, isTimers, takeTimers, waitFor, isStopped, onStopOf }
+export { realTimers, isTimers, takeTimers, waitFor, isStopped, isAsyncSignal, onStopOf }

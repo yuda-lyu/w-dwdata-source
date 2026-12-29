@@ -1,6 +1,8 @@
 import getTrace from 'wsemi/src/getTrace.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
-import { takeTimers, waitFor, isStopped } from './timers.mjs'
+import { takeTimers, waitFor, isStopped, isAsyncSignal } from './timers.mjs'
+import { dropThenable } from './thenable.mjs'
 import { acquire, block } from './gate.mjs'
 import { parseRetryAfter } from './retryAfter.mjs'
 
@@ -62,6 +64,10 @@ let hostOf = (u) => {
 }
 
 
+//hasCred, 網址(URL物件)是否帶帳密: Node之fetch不接受此類網址(於送出前即拋錯)
+let hasCred = (u) => u.username !== '' || u.password !== ''
+
+
 //isNone, 選填之值未給(undefined與null同)
 let isNone = (v) => v === undefined || v === null
 
@@ -87,11 +93,11 @@ let snapReq = (req) => {
 }
 
 
-//readReq, 請求之檢測與正規化: 合格者回傳 { q: { method('GET'或'POST'), url, headers(物件), body(字串, 無則undefined) } }; 不合者q為null, code為不合之欄('request'為請求本身或網址、'method'、'headers'、'body'); 無法照送者一律拒收, 不改送另一個請求
+//readReq, 請求之檢測與正規化: 合格者回傳 { q: { method('GET'或'POST'), url, headers(物件), body(字串, 無則undefined) } }; 不合者q為null, code為不合之欄('request'為請求本身或網址〔含帶帳密者〕、'method'、'headers'、'body'); 無法照送者一律拒收, 不改送另一個請求
 let readReq = (req) => {
     let bad = (code) => ({ q: null, code })
     let r = snapReq(req)
-    if (r === null || typeof r.url !== 'string' || !/^https?:\/\//i.test(r.url) || originOf(r.url) === null) {
+    if (r === null || typeof r.url !== 'string' || !/^https?:\/\//i.test(r.url) || originOf(r.url) === null || hasCred(new URL(r.url))) {
         return bad('request')
     }
     let method = 'GET'
@@ -189,7 +195,7 @@ let readBody = async (res, max, ac) => {
 
 
 /**
- * 送出一次請求(內部使用；Node內建fetch)：自送出至收完本體超過timeRequest即中止(經timers.timeout)；任何HTTP狀態皆回傳回應而不拋。轉址：redirect為'none'者不跟隨(3xx原樣回傳)；'sameOrigin'者跟隨同源之轉址(至多5次；終點須與原網址同源，否則原樣回傳該3xx)。本體超過maxBodyBytes(null為不限)即中止、tooLarge為true。
+ * 送出一次請求(內部使用；Node內建fetch)：自送出至收完本體超過timeRequest即中止(經timers.timeout)；任何HTTP狀態皆回傳回應而不拋。轉址：redirect為'none'者不跟隨(3xx原樣回傳)；'sameOrigin'者跟隨同源之轉址(至多5次；終點須與原網址同源且不帶帳密，否則原樣回傳該3xx)。本體超過maxBodyBytes(null為不限)即中止、tooLarge為true。
  *
  * @async
  * @function requestOnce
@@ -230,7 +236,7 @@ let requestOnce = async (req, s) => {
                 catch (err) {
                     next = null
                 }
-                if (next !== null && next.origin === originOf(url)) {
+                if (next !== null && next.origin === originOf(url) && !hasCred(next)) {
                     try {
                         await res.body?.cancel()
                     }
@@ -331,62 +337,60 @@ let readSettings = (st) => {
     if (!isPlainObj(st)) {
         throw new Error('invalid settings: must be a readable object')
     }
-    let g = (k) => st[k]
-    let timers = takeTimers(g('timers'), 'settings.timers')
-    let source = g('source')
+    let rd = getOptReader('w-dwdata-source createRequester', st, { name: 'settings', nested: true }) //各鍵只讀一次; null視為未給, 讀取拋錯者拋該鍵之固定訊息
+    let timers = takeTimers(rd.strictRaw('timers'), 'settings.timers')
+    let source = rd.strictRaw('source')
     if (typeof source !== 'string' || !RE_ID.test(source)) {
         throw new Error('invalid settings.source: must be a string of 1 to 32 characters among letters, digits, \'.\', \'-\' and \'_\'')
     }
-    let pick = (k, def, ok, desc) => {
-        let v = g(k)
-        if (v === undefined || (v === null && !ok(null))) {
-            return def
-        }
-        if (!ok(v)) {
-            throw new Error(`invalid settings.${k}: must be ${desc}`)
-        }
-        return v
-    }
-    let fnOrNull = (v) => v === null || typeof v === 'function'
-    let retry = pick('retry', {}, isPlainObj, 'an object')
-    let pr = (k, def) => {
-        let v = retry[k]
-        if (isNone(v)) {
-            return def
-        }
-        if (!isIntIn(v, 0, 2147483647)) {
-            throw new Error(`invalid settings.retry.${k}: must be a non-negative integer of at most 2147483647`)
-        }
-        return v
-    }
+    let isFn = (v) => typeof v === 'function'
+    let isI31 = (v) => isIntIn(v, 0, 2147483647)
+    let DESC_I31 = 'a non-negative integer of at most 2147483647'
+    let rdr = getOptReader('w-dwdata-source createRequester', rd.strict('retry', {}, isPlainObj, 'an object'), { name: 'settings.retry', nested: true })
     return Object.freeze({
         timers,
         source,
-        userAgent: pick('userAgent', null, (v) => v === null || isUserAgent(v), 'null or a string of 1 to 256 visible ASCII characters'),
-        timeRequest: pick('timeRequest', 30000, (v) => isIntIn(v, 1, 300000), 'a positive integer of at most 300000'),
-        maxBodyBytes: pick('maxBodyBytes', 64 * 1024 * 1024, (v) => v === null || isIntIn(v, 1, Number.MAX_SAFE_INTEGER), 'null or a positive integer'),
-        redirect: pick('redirect', 'none', (v) => v === 'none' || v === 'sameOrigin', 'one of \'none\', \'sameOrigin\''),
-        gateKeyOf: pick('gateKeyOf', null, fnOrNull, 'a function'),
-        classifyStatus: pick('classifyStatus', null, fnOrNull, 'a function'),
-        retryTimes: pr('retryTimes', 3),
-        timeRetry: pr('timeRetry', 1000),
-        timeRetryMax: pr('timeRetryMax', 60000),
-        timeRequestGap: pick('timeRequestGap', 0, (v) => isIntIn(v, 0, 2147483647), 'a non-negative integer of at most 2147483647'),
-        inflight: pick('inflight', 1, (v) => isIntIn(v, 1, 1000), 'an integer from 1 to 1000'),
-        timeHaltCooldown: pick('timeHaltCooldown', 600000, (v) => isIntIn(v, 0, 2147483647), 'a non-negative integer of at most 2147483647'),
-        onTrace: pick('onTrace', null, fnOrNull, 'a function'),
-        log: pick('log', null, fnOrNull, 'a function'),
+        userAgent: rd.strict('userAgent', null, isUserAgent, 'null or a string of 1 to 256 visible ASCII characters'),
+        timeRequest: rd.strict('timeRequest', 30000, (v) => isIntIn(v, 1, 300000), 'a positive integer of at most 300000'),
+        maxBodyBytes: rd.read('maxBodyBytes') === null ? null : rd.strict('maxBodyBytes', 64 * 1024 * 1024, (v) => isIntIn(v, 1, Number.MAX_SAFE_INTEGER), 'null or a positive integer'),
+        redirect: rd.strict('redirect', 'none', (v) => v === 'none' || v === 'sameOrigin', 'one of \'none\', \'sameOrigin\''),
+        gateKeyOf: rd.strict('gateKeyOf', null, isFn, 'a function'),
+        classifyStatus: rd.strict('classifyStatus', null, isFn, 'a function'),
+        retryTimes: rdr.strict('retryTimes', 3, isI31, DESC_I31),
+        timeRetry: rdr.strict('timeRetry', 1000, isI31, DESC_I31),
+        timeRetryMax: rdr.strict('timeRetryMax', 60000, isI31, DESC_I31),
+        timeRequestGap: rd.strict('timeRequestGap', 0, isI31, DESC_I31),
+        inflight: rd.strict('inflight', 1, (v) => isIntIn(v, 1, 1000), 'an integer from 1 to 1000'),
+        timeHaltCooldown: rd.strict('timeHaltCooldown', 600000, isI31, DESC_I31),
+        onTrace: rd.strict('onTrace', null, isFn, 'a function'),
+        log: rd.strict('log', null, isFn, 'a function'),
     })
 }
 
 
-//keyOfUrl, 節制鍵: gateKeyOf(url)回傳非空字串者用之, 否則(未給、拋錯、非字串)用主機
+//classOf, 呼叫來源之分類函數f(classify或classifyStatus; name為其名): 拋錯者歸'unknownFormat'(code為name). 須同步回傳: 自收到回應至設定停抓之冷卻之間不得讓出, 否則同鍵排隊中之請求先送出; 回傳thenable者歸'unknownFormat'(code為name加'Async')
+let classOf = (f, name, args) => {
+    let b = null
+    try {
+        b = f(...args)
+    }
+    catch (err) {
+        return { kind: 'unknownFormat', code: name }
+    }
+    return dropThenable(b) ? { kind: 'unknownFormat', code: `${name}Async` } : b
+}
+
+
+//keyOfUrl, 節制鍵: gateKeyOf(url)回傳非空字串者用之, 否則(未給、拋錯、非字串)用主機; 回傳thenable者為null(須同步回傳: 同鍵之請求依呼叫之次序排隊), 呼叫處不得送出
 let keyOfUrl = (gateKeyOf, url) => {
     if (gateKeyOf !== null) {
         try {
             let k = gateKeyOf(url)
             if (typeof k === 'string' && k !== '') {
                 return k
+            }
+            if (dropThenable(k)) {
+                return null
             }
         }
         catch (err) {
@@ -400,7 +404,8 @@ let keyOfUrl = (gateKeyOf, url) => {
 /**
  * 建立請求端(工廠；設定給了而無效即同步拋固定訊息，不帶值)。請求端之fetch為底層之唯一請求入口：每次送出(含重試)前經以鍵節制(gateKeyOf，預設為主機；同鍵之間隔取前後兩者之較大者、同鍵在途上限inflight)；冷卻中之鍵或來源，剩餘不超過retry.timeRetryMax者等待，超過者不送出(回傳kind為'notRequested'、halted為true)。
  * 回應之分類：先經settings.classifyStatus(status, headers, body)(選用；回傳非null者採用，可帶halt)，再經通用之HTTP分類，HTTP 2xx者交fetch之classify(body, response)：其回傳 { kind, retry, halt, code, result }，kind為'ok'、'empty'(來源回無資料；不重試)、'invalidResponse'、'unknownFormat'、'badRequest'等，retry恰為true者才重試；classify拋錯歸'unknownFormat'。不帶retry與halt之失敗只送一次、不停抓(同鍵之其後請求照送)：重試亦必得相同結果之回應(如筆數達到使用者所給之上限)宜回 { kind: 'badRequest', code } 而不帶retry。classify只驗回應之形狀(非預期之頁面、結構不符)：逐列之內容檢核宜於來源之obtain以 { kind: 'invalid' } 回報(只該單位失敗)，不宜歸'invalidResponse'——後者用盡重試即停抓同鍵，一個決定性之壞列會停掉同主機之全部報表。
- * 請求之req為 { url, method, headers, body }：method為'GET'或'POST'(不分大小寫，未給為'GET')，headers為一般物件，body為字串(只用於POST；GET給非空之本體為不合)；選填之欄為null者視為未給。呼叫時即取各欄之值(各讀一次)，其後改動req不影響重試之送出。req或classify不合者不送出，回傳kind為'invalidRequest'、code為不合之欄('request'〔req本身或url〕、'method'、'headers'、'body'、'classify')，不reject。
+ * 請求之req為 { url, method, headers, body }：method為'GET'或'POST'(不分大小寫，未給為'GET')，headers為一般物件，body為字串(只用於POST；GET給非空之本體為不合)；選填之欄為null者視為未給。呼叫時即取各欄之值(各讀一次)，其後改動req不影響重試之送出。req或classify不合者不送出，回傳kind為'invalidRequest'、code為不合之欄('request'〔req本身或url；url帶帳密者亦不合〕、'method'、'headers'、'body'、'classify')，不reject。
+ * 須同步回傳之回呼：gateKeyOf、classify、classifyStatus與signal.stopped；給成async(回傳Promise或他種thenable)者不等待其結果，其拒絕標記為已處理——gateKeyOf與signal.stopped者不送出，回傳kind為'invalidRequest'、code為'gateKeyOf'或'signal'；classify與classifyStatus者歸'unknownFormat'(不重試)、code為'classifyAsync'或'classifyStatusAsync'。
  * 重試：第i次重試前等待timeRetry*3^(i-1)毫秒(不超過timeRetryMax；timeRetry為0者恆為0)；429或503附Retry-After者改等其值(並設同鍵之冷卻)，超過timeRetryMax者不再重試(429另停抓)。分類帶halt('key'或'source')者立即停抓；429、403或invalidResponse用盡重試者停抓('key')。停抓即設冷卻(Retry-After之值，無則timeHaltCooldown；至多24小時)，行程內跨輪有效、到期解除。signal停止者於送出前(含gate、attempt事件之回調內)、排隊中與等待中生效(回傳kind為'stopped'；attempts只計已送出者)。redirect為'sameOrigin'時同一次送出內之跟隨不另經節制(已知限制)。
  *
  * @function createRequester
@@ -442,7 +447,13 @@ let createRequester = (settings) => {
         if (typeof classify !== 'function') {
             return bad('classify')
         }
+        if (isAsyncSignal(signal)) {
+            return bad('signal')
+        }
         let key = keyOfUrl(s.gateKeyOf, req.url)
+        if (key === null) {
+            return bad('gateKeyOf')
+        }
         let attempts = 0
         let halted = false
         let haltScope = null
@@ -514,13 +525,7 @@ let createRequester = (settings) => {
             c = null
             body = null
             if (s.classifyStatus !== null && rr.response !== null && !rr.tooLarge && !rr.bodyFailed) { //本體未收完者不交來源判斷(依通用之分類)
-                let b = null
-                try {
-                    b = s.classifyStatus(rr.response.status, rr.response.headers, rr.response.body)
-                }
-                catch (err) {
-                    b = { kind: 'unknownFormat', code: 'classifyStatus' }
-                }
+                let b = classOf(s.classifyStatus, 'classifyStatus', [rr.response.status, rr.response.headers, rr.response.body])
                 if (b !== null && b !== undefined) {
                     c = normClass(b, rr.response.status, parseRetryAfter(rr.response.headers['retry-after'], now))
                     if (c.kind === 'ok' || c.kind === 'empty') {
@@ -536,14 +541,7 @@ let createRequester = (settings) => {
             }
             if (c === null) {
                 body = rr.response.body
-                let b = null
-                try {
-                    b = classify(body, rr.response)
-                }
-                catch (err) {
-                    b = { kind: 'unknownFormat', code: 'classify' }
-                }
-                c = normClass(b, rr.response.status, null)
+                c = normClass(classOf(classify, 'classify', [body, rr.response]), rr.response.status, null)
             }
             if (trace) {
                 trace('result', { n: attempts, kind: c.kind, httpStatus: c.httpStatus })

@@ -196,19 +196,24 @@ describe('unit-opts', function() {
 
     it('readRefetch: 元素數先於複製檢查(超過上限者不讀取任何元素); 上限10000者照收', function() {
         let msg = 'invalid opt.refetchDays: must be an array of at most 10000 date strings YYYY-MM-DD'
-        let nRead = 0
+        let nGet = 0
+        let nDesc = 0
+        let isIdx = (k) => typeof k === 'string' && /^\d+$/.test(k)
         let watch = (arr) => new Proxy(arr, {
             get: (t, k) => {
-                if (typeof k === 'string' && /^\d+$/.test(k)) {
-                    nRead++
-                }
+                nGet += isIdx(k) ? 1 : 0
                 return Reflect.get(t, k)
+            },
+            getOwnPropertyDescriptor: (t, k) => {
+                nDesc += isIdx(k) ? 1 : 0
+                return Reflect.getOwnPropertyDescriptor(t, k)
             }
         })
         throwsNoValue(() => readRefetch(rdOf({ refetchDays: watch(new Array(10001)) })), msg)
-        assert.strictEqual(nRead, 0)
+        assert.deepStrictEqual([nGet, nDesc], [0, 0])
         assert.strictEqual(readRefetch(rdOf({ refetchDays: watch(new Array(10000).fill('2026-01-01')) })).refetchDays.length, 1)
-        assert.strictEqual(nRead, 10000, '各元素只讀一次')
+        assert.strictEqual(nGet, 0, '元素之值取自屬性描述, 不觸發存取器')
+        assert.ok(nDesc >= 10000, '各元素皆經檢測')
         throwsNoValue(() => readRefetch(rdOf({ refetchDays: new Array(2) })), 'invalid opt.refetchDays[0]: must be a date string YYYY-MM-DD') //空洞視為無效元素
     })
 

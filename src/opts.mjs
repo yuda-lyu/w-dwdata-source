@@ -1,5 +1,6 @@
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import chkPath from 'wsemi/src/chkPath.mjs'
+import chkValues from 'wsemi/src/chkValues.mjs'
 import isday from 'wsemi/src/isday.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
@@ -68,36 +69,24 @@ let readerOf = (pkg, fn, opt, keys) => {
 
 
 /**
- * 有嚴格鍵之入口於最前拒非一般物件或不可讀之opt(V4丙)：rd.opt為'invalid'或'unreadable'時拋'invalid opt: must be a readable object'；'absent'與'object'不動作。
+ * 有嚴格鍵之入口於最前拒非一般物件或不可讀之opt(V4丙；即wsemi之rd.assertOpt)：rd.opt為'invalid'或'unreadable'時拋'invalid opt: must be a readable object'；'absent'與'object'不動作。
  *
  * @function rejectOpt
  * @param {Function} rd - readerOf之回傳
  */
 let rejectOpt = (rd) => {
-    if (rd.opt === 'invalid' || rd.opt === 'unreadable') {
-        rd.strict('opt', undefined, () => true, 'a readable object') //opt非一般物件時rd.strict必拋(不讀鍵)
-    }
+    rd.assertOpt()
 }
 
 
 /**
- * 會連網之入口拒opt.proxy(家族之一致處置；dspec §11第655行「是否連網」為K3之例外)：給了(含讀取拋錯；undefined與null視為未給)即拋'invalid opt.proxy: must be absent (proxies are not supported; use NODE_USE_ENV_PROXY=1 with HTTPS_PROXY)'。
+ * 會連網之入口拒opt.proxy(家族之一致處置；dspec §11第655行「是否連網」為K3之例外)：給了(含讀取拋錯；undefined與null視為未給)即拋'invalid opt.proxy: must be absent (proxies are not supported; use NODE_USE_ENV_PROXY=1 with HTTPS_PROXY)'；opt本身非一般物件或不可讀者拋'invalid opt: must be a readable object'。
  *
  * @function rejectProxy
  * @param {Function} rd - readerOf之回傳(keys須含'proxy')
  */
 let rejectProxy = (rd) => {
-    let st = rd.status('proxy')
-    if (st === 'absent') {
-        return
-    }
-    if (st === 'given') {
-        let v = rd.read('proxy')
-        if (v === undefined || v === null) {
-            return
-        }
-    }
-    throw new Error('invalid opt.proxy: must be absent (proxies are not supported; use NODE_USE_ENV_PROXY=1 with HTTPS_PROXY)')
+    rd.strict('proxy', undefined, () => false, 'absent (proxies are not supported; use NODE_USE_ENV_PROXY=1 with HTTPS_PROXY)') //給了即拒: 檢測恆不成立
 }
 
 
@@ -190,23 +179,8 @@ let toEndpoint = (v, settings) => {
 }
 
 
-//exactOf, readEndpoint與readEndpoints之設定之exact(程式常數; 未給、null為false), 不合即同步拋
-let exactOf = (settings) => {
-    if (settings === undefined || settings === null) {
-        return false
-    }
-    if (!isPlainObj(settings)) {
-        throw new Error('invalid settings: must be a readable object')
-    }
-    let v = settings.exact
-    if (v === undefined || v === null) {
-        return false
-    }
-    if (typeof v !== 'boolean') {
-        throw new Error('invalid settings.exact: must be a boolean')
-    }
-    return v
-}
+//exactOf, readEndpoint與readEndpoints之設定之exact(程式常數; 未給、null為false), 不合(含讀取拋錯)即同步拋
+let exactOf = (settings) => getOptReader('w-dwdata-source readEndpoint', settings, { name: 'settings', nested: true }).strict('exact', false, isbol, 'a boolean')
 
 
 //DESC_URL, 網址之種類描述
@@ -292,24 +266,19 @@ let readEndpoints = (rd, defaults, settings) => {
 
 
 /**
- * 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL)或讀取拋錯即拋，不改用預設。
+ * 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL；於Windows另含任一段為保留名〔如con、nul〕或以點、空白結尾者)或讀取拋錯即拋，不改用預設。
  *
  * @function readFdWrite
  * @param {Function} rd - readerOf之回傳
  * @returns {String} 回傳根資料夾路徑
  */
 let readFdWrite = (rd) => {
-    let v = rd.strict('fdData', FD_DATA, (x) => typeof x === 'string', 'a non-empty string')
-    let msg = chkPath(v, 'opt.fdData', { nonBlank: true })
-    if (msg !== '') {
-        throw new Error(msg)
-    }
-    return v
+    return rd.strictPath('fdData', FD_DATA, { nonBlank: true, winName: true })
 }
 
 
 /**
- * 讀取讀取函數之opt.fdData(只供讀取之來源資料夾；dspec §11第660行末句依K3)：未給或給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL、讀取拋錯)改用'./data'，opt.debug為true時警告。
+ * 讀取讀取函數之opt.fdData(只供讀取之來源資料夾；dspec §11第660行末句依K3；不檢測Windows保留名與結尾之點、空白)：未給或給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL、讀取拋錯)改用'./data'，opt.debug為true時警告。
  *
  * @function readFdRead
  * @param {Function} rd - readerOf之回傳
@@ -351,34 +320,19 @@ let readDayRange = (rd) => {
 
 
 /**
- * 讀取重抓之選項(皆為嚴格鍵，給了而無效即拋)：opt.refetchDays(至多10000個'YYYY-MM-DD'之陣列，去重複；元素之訊息帶索引)、opt.refetchRecent(非負整數)、opt.recheckMissing(布林)。
+ * 讀取重抓之選項(皆為嚴格鍵，給了而無效即拋)：opt.refetchDays(至多10000個'YYYY-MM-DD'之陣列，去重複；元素之訊息帶索引；元素為存取器者不讀而拒)、opt.refetchRecent(非負整數)、opt.recheckMissing(布林)。
  *
  * @function readRefetch
  * @param {Function} rd - readerOf之回傳
  * @returns {Object} 回傳 { refetchDays, refetchRecent, recheckMissing }
  */
 let readRefetch = (rd) => {
-    let got = null
-    rd.strict('refetchDays', undefined, (v) => {
-        if (!Array.isArray(v) || v.length > REFETCH_MAX) { //先查元素數再複製
-            return false
-        }
-        let c = Array.from(v)
-        if (c.length > REFETCH_MAX) {
-            return false
-        }
-        got = c
-        return true
-    }, `an array of at most ${REFETCH_MAX} date strings YYYY-MM-DD`)
-    let refetchDays = []
-    if (got !== null) {
-        got.forEach((d, i) => {
-            if (!isday(d)) {
-                throw new Error(`invalid opt.refetchDays[${i}]: must be a date string YYYY-MM-DD`)
-            }
-        })
-        refetchDays = [...new Set(got)]
+    let days = rd.strict('refetchDays', [], (v) => Array.isArray(v) && v.length <= REFETCH_MAX, `an array of at most ${REFETCH_MAX} date strings YYYY-MM-DD`) //先查元素數再逐一檢測
+    let ck = chkValues(days, 'T1', 'opt.refetchDays')
+    if (!ck.ok) {
+        throw new Error(ck.msg)
     }
+    let refetchDays = [...new Set(ck.vs)]
     let refetchRecent = rd.strictInt('refetchRecent', 0, { use: 'count' }, 'a non-negative integer')
     let recheckMissing = rd.strict('recheckMissing', false, isbol, 'a boolean')
     return { refetchDays, refetchRecent, recheckMissing }
@@ -386,13 +340,13 @@ let readRefetch = (rd) => {
 
 
 /**
- * 檢測name(資料夾名；一般參數)，無效即拋wsemi之chkPath(name, 'name', { segment: true })之訊息(不帶輸入值)。
+ * 檢測name(資料夾名；一般參數)，無效即拋wsemi之chkPath(name, 'name', { segment: true, nonBlank: true })之訊息(不帶輸入值；純空白者含全形空白)。
  *
  * @function checkName
  * @param {*} name - 資料夾名
  */
 let checkName = (name) => {
-    let msg = chkPath(name, 'name', { segment: true })
+    let msg = chkPath(name, 'name', { segment: true, nonBlank: true })
     if (msg !== '') {
         throw new Error(msg)
     }
