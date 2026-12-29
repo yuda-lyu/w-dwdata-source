@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>thenable.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#dropThenable">dropThenable</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#returnsThenable">returnsThenable</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#snapReq">snapReq</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">thenable.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>//thenable, 使用端回呼之回傳為Promise(或他種thenable)時之判定與標記(單一擁有者): 必須同步取得結果之回呼(gateKeyOf、classify、classifyStatus、signal.stopped、timers.now、timers.mono)收到者由呼叫處以固定訊息拒絕; 回傳值不影響結果之回呼(取消登記、停止之回呼、timers.timeout、timers.cancel)只標記其拒絕. 可等待之回呼不經本檔, 直接await
+
+
+let noop = () => {}
+
+
+/**
+ * 判定值是否為thenable(內部使用)：是者標記其拒絕為已處理(不成為未處理之拒絕)並回傳true，其結果不取用。then只讀一次；讀取then拋錯者視為非thenable，呼叫then拋錯者忽略。
+ *
+ * @function dropThenable
+ * @param {*} v - 使用端回呼之回傳
+ * @returns {Boolean} 回傳是否為thenable
+ */
+let dropThenable = (v) => {
+    if (v === null || (typeof v !== 'object' &amp;&amp; typeof v !== 'function')) {
+        return false
+    }
+    let then = null
+    try {
+        then = v.then
+    }
+    catch (err) {
+        return false
+    }
+    if (typeof then !== 'function') {
+        return false
+    }
+    try {
+        Reflect.apply(then, v, [noop, noop])
+    }
+    catch (err) {
+        //then之拋錯不外洩
+    }
+    return true
+}
+
+
+/**
+ * 呼叫物件之無參數函數並判定其回傳是否為thenable(內部使用；入口檢測signal.stopped、timers.now、timers.mono)：無此函數或其拋錯者為false(依各呼叫處之既有規則處理)。
+ *
+ * @function returnsThenable
+ * @param {*} o - 物件
+ * @param {String} k - 函數名
+ * @returns {Boolean} 回傳是否回傳thenable
+ */
+let returnsThenable = (o, k) => {
+    try {
+        return dropThenable(o[k]())
+    }
+    catch (err) {
+        return false
+    }
+}
+
+
+export { dropThenable, returnsThenable }
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 16:53:24 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>

@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#snapReq">snapReq</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#acquire">acquire</a></li><li><a href="global.html#block">block</a></li><li><a href="global.html#checkName">checkName</a></li><li><a href="global.html#checkTimes">checkTimes</a></li><li><a href="global.html#classifyHttp">classifyHttp</a></li><li><a href="global.html#createRequester">createRequester</a></li><li><a href="global.html#createSync">createSync</a></li><li><a href="global.html#defineAdapter">defineAdapter</a></li><li><a href="global.html#dropThenable">dropThenable</a></li><li><a href="global.html#fixedOffsetClock">fixedOffsetClock</a></li><li><a href="global.html#isHead">isHead</a></li><li><a href="global.html#isTimers">isTimers</a></li><li><a href="global.html#makeEnv">makeEnv</a></li><li><a href="global.html#makeHead">makeHead</a></li><li><a href="global.html#newRun">newRun</a></li><li><a href="global.html#parseRetryAfter">parseRetryAfter</a></li><li><a href="global.html#readDay">readDay</a></li><li><a href="global.html#readDayRange">readDayRange</a></li><li><a href="global.html#readEndpoint">readEndpoint</a></li><li><a href="global.html#readEndpoints">readEndpoints</a></li><li><a href="global.html#readFdRead">readFdRead</a></li><li><a href="global.html#readFdWrite">readFdWrite</a></li><li><a href="global.html#readRefetch">readRefetch</a></li><li><a href="global.html#readRun">readRun</a></li><li><a href="global.html#readUnit">readUnit</a></li><li><a href="global.html#readerOf">readerOf</a></li><li><a href="global.html#realTimers">realTimers</a></li><li><a href="global.html#rejectOpt">rejectOpt</a></li><li><a href="global.html#rejectProxy">rejectProxy</a></li><li><a href="global.html#requestOnce">requestOnce</a></li><li><a href="global.html#resetGates">resetGates</a></li><li><a href="global.html#returnsThenable">returnsThenable</a></li><li><a href="global.html#runDownload">runDownload</a></li><li><a href="global.html#runFetch">runFetch</a></li><li><a href="global.html#runRead">runRead</a></li><li><a href="global.html#runSave">runSave</a></li><li><a href="global.html#saveAdapter">saveAdapter</a></li><li><a href="global.html#showCode">showCode</a></li><li><a href="global.html#showId">showId</a></li><li><a href="global.html#snapReq">snapReq</a></li><li><a href="global.html#takeTimers">takeTimers</a></li><li><a href="global.html#toEndpoint">toEndpoint</a></li><li><a href="global.html#unitFiles">unitFiles</a></li><li><a href="global.html#waitFor">waitFor</a></li><li><a href="global.html#writeHead">writeHead</a></li><li><a href="global.html#writeUnit">writeUnit</a></li></ul>
     
 </nav>
 
@@ -50,6 +50,7 @@ import path from 'path'
 import zlib from 'zlib'
 import crypto from 'crypto'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import fsReadJsonCore from 'wsemi/src/fsReadJsonCore.mjs'
 import fsWriteBufferAtomic from 'wsemi/src/fsWriteBufferAtomic.mjs'
 import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
 
@@ -140,7 +141,7 @@ let errCodeOf = (err) => {
  * 讀單位檔(內部使用；非同步)：
  * - 兩檔皆不存在者為 { state: 'absent' }。
  * - 檔案存在而無法讀取(ENOENT以外之錯誤，如被占用、無權限)為 { state: 'error', code }：不是壞檔，呼叫端不得據以重抓覆寫。
- * - 其他不合為 { state: 'bad', why, head, body }：只有本體(寫到一半；why為'headMissing')、表頭非JSON或形狀不合、本體不存在、無法解壓、解壓後之大小或SHA-256與表頭不符、endpoint與期望不同(why為'endpoint'；其餘欄位皆合)。本體可解壓者body為解壓後之Buffer(供呼叫端以checkStored判斷可否作為依鍵提交之基準，不致因壞檔而丟失舊鍵)，否則為null。
+ * - 其他不合為 { state: 'bad', why, head, body }：只有本體(寫到一半；why為'headMissing')、表頭非JSON(檔首之一個BOM不計)或形狀不合、本體不存在、無法解壓、解壓後之大小或SHA-256與表頭不符、endpoint與期望不同(why為'endpoint'；其餘欄位皆合)。本體可解壓者body為解壓後之Buffer(供呼叫端以checkStored判斷可否作為依鍵提交之基準，不致因壞檔而丟失舊鍵)，否則為null。
  * - 合格者為 { state: 'ok', head, body }。
  * 本函數只驗檔之完整與配對，正文之涵蓋與格式由來源之checkStored驗。
  *
@@ -151,23 +152,14 @@ let errCodeOf = (err) => {
  * @returns {Promise} resolve回傳 { state, why, code, head, body }
  */
 let readUnit = async (files, want) => {
-    let txt = null
-    try {
-        txt = await fs.promises.readFile(files.fpHead, 'utf8')
+    let rj = await fsReadJsonCore(files.fpHead, { fs, useSync: false }) //檔首之BOM移除後解析
+    if (rj.state === 'missing') { //不存在(ENOENT; ENOTDIR為路徑中段不是資料夾, 檔不可能存在)
+        return readBodyOnly(files)
     }
-    catch (err) {
-        if (err &amp;&amp; (err.code === 'ENOENT' || err.code === 'ENOTDIR')) { //ENOTDIR: 路徑中段不是資料夾, 檔不可能存在
-            return readBodyOnly(files)
-        }
-        return { state: 'error', why: 'headRead', code: errCodeOf(err), head: null, body: null }
+    if (rj.error &amp;&amp; rj.state !== 'corrupt') { //存在而讀不到(被占用、無權限等): 不是壞檔
+        return { state: 'error', why: 'headRead', code: errCodeOf(rj.error), head: null, body: null }
     }
-    let head = null
-    try {
-        head = JSON.parse(txt)
-    }
-    catch (err) {
-        head = null
-    }
+    let head = rj.error ? null : rj.success //讀得而不是合法JSON(state為'corrupt')者為null, 以壞檔處理
     let headOk = head !== null &amp;&amp; isHead(head, want)
     let staleEndpoint = !headOk &amp;&amp; head !== null &amp;&amp; want.endpoint !== undefined &amp;&amp; isHead(head, { ...want, endpoint: undefined })
     let gz = null
@@ -307,7 +299,7 @@ export { HEAD_V, STATES, unitFiles, sha256Of, isHead, readUnit, makeHead, writeU
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 03:43:45 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 16:53:24 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
