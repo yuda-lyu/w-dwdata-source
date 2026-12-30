@@ -34,21 +34,30 @@ let REQ_KINDS = new Set([...KINDS, 'notRequested', 'stopped', 'invalidRequest'])
 let isReqFail = (o) => REQ_KINDS.has(o.kind) && o.kind !== 'ok' && o.kind !== 'empty' && Number.isSafeInteger(o.attempts)
 
 
-//snapOf, 取物件所列各鍵之快照(各讀一次; 其後改動原物件不影響); 非一般物件或讀取拋錯回傳null
+//UNREADABLE, 快照內讀取拋錯之鍵之值: 不是任一鍵之有效值, 故於取用該鍵時由其檢測以該鍵之固定訊息拒絕(原錯誤不外露); 不經逐鍵檢測者(執行參數、ctx.codes)另行比對
+let UNREADABLE = Symbol('unreadable')
+
+
+//snapOf, 取物件所列各鍵之快照(各讀一次; 其後改動原物件不影響); 讀取拋錯之鍵記為UNREADABLE; 非一般物件(含判型即拋錯者)回傳null
 let snapOf = (o, keys) => {
     try {
         if (!isPlainObj(o)) {
             return null
         }
-        let r = {}
-        for (let k of keys) {
-            r[k] = o[k]
-        }
-        return r
     }
     catch (err) {
         return null
     }
+    let r = {}
+    for (let k of keys) {
+        try {
+            r[k] = o[k]
+        }
+        catch (err) {
+            r[k] = UNREADABLE
+        }
+    }
+    return r
 }
 
 
@@ -828,6 +837,9 @@ let saveAdapterCore = async (run, g, s, res) => {
                     continue
                 }
                 res.unavailable.push({ source: adapter.source, report: adapter.report, unit: u.key })
+                if (hasData) {
+                    await noteMissing(u, exParsed)
+                }
                 emit(u, 'unavailable')
                 continue
             }
@@ -844,6 +856,7 @@ let saveAdapterCore = async (run, g, s, res) => {
                 }
                 if (cls === 'transient' && oldKeys.length === 0) {
                     res.nPending++ //已存資料無任何鍵: 無可縮減, 照舊計pending
+                    await noteMissing(u, exParsed)
                     emit(u, 'pending')
                     continue
                 }
@@ -933,7 +946,7 @@ let isDayOrNull = (v) => v === null || isday(v)
 let runSettingsOf = (v) => {
     let i31 = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 2147483647
     let rs = snapOf(v, RUN_KEYS)
-    let ok = rs !== null &&
+    let ok = rs !== null && !Object.values(rs).includes(UNREADABLE) &&
         i31(rs.retryTimes) && i31(rs.timeRetry) && i31(rs.timeRetryMax) && i31(rs.timeRequestGap) &&
         Number.isSafeInteger(rs.timeRequest) && rs.timeRequest >= 1 && rs.timeRequest <= 300000 &&
         Number.isSafeInteger(rs.netFailTimes) && Number.isSafeInteger(rs.timeGrace) && rs.timeGrace >= 0 && typeof rs.useShowLog === 'boolean' //timeGrace與readRun一致為非負(R5)
@@ -942,9 +955,9 @@ let runSettingsOf = (v) => {
 
 
 /**
- * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗記號與資料集無列者) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(寫到一半、缺表頭、雜湊或大小不符、端點不同、完整解析不過；只有端點不同之合格記號除外)而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，不論其本體可否解析：不寫記號、不動原檔，記入failed(kind為'unrepaired')；其中本體仍可解析者只在來源回有資料時作為依鍵提交之基準。合格之已存資料之單位而本輪回空為上列四類者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))。'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)，只有已存之檔不合格且本體不可解析者記為unrepaired。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。
+ * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗'unconfirmed'記號與資料集無列者；'closed'、'notListed'為終態，不重驗) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(寫到一半、缺表頭、雜湊或大小不符、端點不同、完整解析不過；只有端點不同之合格記號除外)而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，不論其本體可否解析：不寫記號、不動原檔，記入failed(kind為'unrepaired')；其中本體仍可解析者只在來源回有資料時作為依鍵提交之基準。合格之已存資料之單位而本輪回空為上列四類者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))。'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)，只有已存之檔不合格且本體不可解析者記為unrepaired。已存資料而資料集無列(isMissing為true)之單位，本輪回空而歸為上述各類者亦記入missing(記為failed者除外)。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。給了signal且其帶onTrace(含null)者，觀察回調以signal.onTrace為準而不用settings.run.onTrace：createSync之各輪即是，故createSync之s.onTrace須一併給。
  * 本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)；由不合格之已存檔補回表頭而有舊鍵不在新回應者，原取得時刻無從得知，記為'1970-01-01T00:00:00.000Z'，帶此值之單位不問isOpen而一律視為開放中(每輪重取並回報，至新回應涵蓋全部舊鍵或使用者處置)。
- * 設定不合即reject固定訊息(不帶值)，指明不合之鍵；root為純空白、含純空白段，或(於Windows)含保留名或以點、空白結尾之段者亦拒絕，先於任何建夾與請求；分桶(bucketOf之回傳)同此規則，不合之單位記入failed(kind為'invalidUnit')而不取得。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用(endpointExact為true者照所給之路徑，不補結尾斜線；適用於本次之全部來源)。
+ * 設定不合即reject固定訊息(不帶值)，指明不合之鍵(讀取拋錯者同，不外露原錯誤)；root為純空白、含純空白段，或(於Windows)含保留名或以點、空白結尾之段者亦拒絕，先於任何建夾與請求；分桶(bucketOf之回傳)同此規則，待listUnits列出單位後判定，不合之單位記入failed(kind為'invalidUnit')，先於取得該單位與寫檔。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用(endpointExact為true者照所給之路徑，不補結尾斜線；適用於本次之全部來源)。
  *
  * @async
  * @function runSave
@@ -1079,13 +1092,13 @@ let runSave = async (groups, settings, signal = null) => {
 
 
 /**
- * 下載範圍內各單位之資料(不存檔)：依listUnits列單位(fdSource為null)，逐單位經obtain取得(env.needed為全部單位，可一請求取多單位)，以checkStored驗後取rowsOf(parsed, dataset, { from, to })；空回應之單位不產生列；任一單位失敗(含列舉失敗、停抓)即停止並回傳ok為false(kind為該失敗之分類；obtain回 { kind: 'invalid' } 者為'invalid'；請求之分類而缺attempts者非原樣傳回之結果，為'obtainError'；與runSave一致)。設定不合即reject固定訊息；ctx於呼叫時取快照，其後改動不影響本次。
+ * 下載範圍內各單位之資料(不存檔)：依listUnits列單位(fdSource為null)，逐單位經obtain取得(env.needed為全部單位，可一請求取多單位)，以checkStored驗後取rowsOf(parsed, dataset, { from, to })；空回應之單位不產生列；任一單位失敗(含列舉失敗、停抓)即停止並回傳ok為false(kind為該失敗之分類；obtain回 { kind: 'invalid' } 者為'invalid'；請求之分類而缺attempts者非原樣傳回之結果，為'obtainError'；與runSave一致)。設定不合即reject固定訊息；ctx於呼叫時取快照，其後改動不影響本次。給了signal且其帶onTrace(含null)者，觀察回調以signal.onTrace為準而不用ctx.run.onTrace：createSync之各輪即是，故createSync之s.onTrace須一併給。
  *
  * @async
  * @function runDownload
  * @param {Object} adapter - defineAdapter之回傳
  * @param {Object} ctx - { endpoint(同readEndpoint之規則，正規化後使用), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線), from, to(日期), dataset, run(readRun之回傳), timers(選用) }
- * @param {Object} [signal=null] - { stopped(), onStop(cb) }(stopped同runSave)
+ * @param {Object} [signal=null] - { stopped(), onStop(cb), onTrace }(stopped與onTrace同runSave)
  * @returns {Promise} resolve回傳 { ok, rows, kind }(rows依單位鍵遞增；失敗時rows為null、kind為失敗之分類)
  */
 let runDownload = async (adapter, _ctx, signal = null) => {
@@ -1180,7 +1193,7 @@ let runRead = async (adapter, _ctx) => {
     if (msgRoot !== '') {
         throw new Error(msgRoot)
     }
-    if (ctx === null || typeof ctx.root !== 'string' || !path.isAbsolute(ctx.root) || !isDayOrNull(ctx.from) || !isDayOrNull(ctx.to) || !adapter.datasets.includes(ctx.dataset)) {
+    if (ctx === null || typeof ctx.root !== 'string' || !path.isAbsolute(ctx.root) || !isDayOrNull(ctx.from) || !isDayOrNull(ctx.to) || !adapter.datasets.includes(ctx.dataset) || ctx.codes === UNREADABLE) {
         throw new Error('invalid ctx: must be { root, from, to, dataset, codes }')
     }
     let codes = ctx.codes === undefined ? null : ctx.codes

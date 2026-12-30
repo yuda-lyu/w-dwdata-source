@@ -605,6 +605,51 @@ describe('api-callbacks', function() {
             assert.deepEqual(un, [])
         })
 
+        it('createSync之各輪以signal.onStop所登記之回呼同步拋錯者: stop時與停止後才登記者皆不外流, 該輪之結果與其他回呼不受影響', async function() {
+            //規格: SRC-SYNC-1、SRC-CB-3(以onStop登記之回呼不影響結果)
+            let logs = []
+            console.log = (...a) => logs.push(a.join(' '))
+            let called = []
+            let bad = (tag) => () => {
+                called.push(tag)
+                throw new Error('cb')
+            }
+            let sig = null
+            let late = null
+            let release = null
+            let ended = null
+            let gate = new Promise((resolve) => {
+                release = resolve
+            })
+            let done = new Promise((resolve) => {
+                ended = resolve
+            })
+            let sc = createSync(async (signal) => {
+                try {
+                    signal.onStop(bad('a'))
+                    signal.onStop(() => called.push('b'))
+                    sig = signal
+                    await gate
+                    late = signal.onStop(bad('late')) //已停止: 立即呼叫
+                    return { status: 'stopped', kind: '' }
+                }
+                finally {
+                    ended()
+                }
+            }, { timeSyncInterval: 1000, label: 'demo', timers: createFakeTimers() })
+            sc.run()
+            await waitUntil(() => sig !== null)
+            sc.stop()
+            assert.deepEqual(called, ['a', 'b'])
+            release()
+            await done
+            await tick()
+            assert.deepEqual(called, ['a', 'b', 'late'])
+            assert.equal(typeof late, 'function')
+            assert.equal(late(), undefined)
+            assert.deepEqual(logs, []) //該輪不記為失敗(不印can not sync)
+        })
+
     })
 
 })

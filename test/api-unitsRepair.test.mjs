@@ -10,7 +10,7 @@ import { makeDailyAdapter, dailyRoute, makeMonthlyAdapter, monthlyRoute, makeYea
 import * as netGuard from './tools/netGuard.mjs'
 
 
-//規格: sgud/rule/rulebook_contract.md 之 SRC-UNIT-2、SRC-UNIT-3(已存之檔不合格而本輪來源回無資料者記unrepaired, 不論其本體可否解析)、SRC-UNIT-14(補回表頭之當輪有舊鍵不在新回應者, 取得時刻記為不明而仍重取)、SRC-UNIT-9(first、last只計寫入資料之單位)、SRC-UNIT-10(冷卻中未送出者同鍵只印一次)、SRC-UNIT-11(只檢核範圍內之單位)
+//規格: sgud/rule/rulebook_unit.md 之 SRC-UNIT-2、SRC-UNIT-3(已存之檔不合格而本輪來源回無資料者記unrepaired, 不論其本體可否解析)、SRC-UNIT-14(補回表頭之當輪有舊鍵不在新回應者, 取得時刻記為不明而仍重取)、SRC-UNIT-9(first、last只計寫入資料之單位)、SRC-UNIT-10(冷卻中未送出者同鍵只印一次)、SRC-UNIT-11(只檢核範圍內之單位)
 //合成資料之玩具來源(test/tools/toyAdapters.mjs); 本機假伺服器(listen(0)); netGuard擋非本機之連線
 
 
@@ -301,6 +301,79 @@ describe('api-unitsRepair', function() {
         await Promise.all(ps)
         assert.equal(r.nSaved, 1)
         assert.deepEqual([...new Set(logs.filter((s) => s.includes('req[chk]')).map((s) => /unit\[(.+?)\]/.exec(s)[1]))], [DAY])
+    })
+
+    it('已存資料而資料集無列之單位, 本輪回空之每一條路徑皆記入missing(replace與merge、有鍵與0鍵、五類空回應); 未存者只有unconfirmed記入', async function() {
+        //規格: SRC-UNIT-3(已存資料而缺列者, 本輪不論結果皆記入missing; 不合格之已存檔記unrepaired者除外)
+        let bodyOf = (ids) => Buffer.from(JSON.stringify({ day: DAY, rows: ids.map((id) => ({ id })) }))
+        let ms = [{ dataset: 'a', unit: DAY }]
+        //各格之應然: [shrunk之nOld, notInResponse之n, nPending, unavailable之數]
+        let wantOf = (commit, nKeys, cls) => {
+            if (cls === 'outOfWindow') {
+                return [[], [], 0, 1]
+            }
+            if (cls === 'transient' && nKeys === 0) {
+                return [[], [], 1, 0]
+            }
+            return commit === 'replace' ? [[nKeys], [], 0, 0] : [[], nKeys > 0 ? [nKeys] : [], 0, 0]
+        }
+        let CLS = ['closed', 'notListed', 'unconfirmed', 'transient', 'outOfWindow']
+        let n = 0
+        let nOpen = 0
+        //lackOf, 非同步之isMissing: 依所交入之已存解析結果判定, 且經數輪事件迴圈才完成(未等待完成者於返回時仍有未完成者)
+        let lackOf = async (p, ds, lack) => {
+            nOpen++
+            for (let i = 0; i < 5; i++) {
+                await new Promise((resolve) => setImmediate(resolve))
+            }
+            nOpen--
+            return Array.isArray(p.rows) && lack && ds === 'a'
+        }
+        for (let commit of ['replace', 'merge']) {
+            for (let stored of ['keys', 'none', 'absent', 'headMissing']) {
+                for (let cls of CLS) {
+                    for (let lack of [true, false]) {
+                        let tag = `${commit}/${stored}/${cls}/${lack}`
+                        let mode = 'data'
+                        let a = defineAdapter({
+                            ...pick(makeDailyAdapter({ days: [DAY] })),
+                            datasets: ['a', 'b'],
+                            commit,
+                            ...(commit === 'merge' ? { mergeBodies: (o, v) => ({ body: bodyOf([...new Set([...o.rows, ...v.rows].map((r) => r.id))]), changed: [] }) } : {}),
+                            obtain: async () => (mode === 'data' ? { kind: 'ok', body: bodyOf(stored === 'none' ? [] : ['x', 'y']) } : { kind: 'empty', result: null }),
+                            classifyEmpty: () => cls,
+                            checkStored: (b, head) => (head.state === 'data' ? { ok: true, parsed: JSON.parse(b.toString('utf8')) } : { ok: true, parsed: null }),
+                            keysOf: (p) => p.rows.map((r) => r.id),
+                            isMissing: (p, ds) => lackOf(p, ds, lack),
+                        })
+                        let root = rootOf(`miss-${++n}`)
+                        let go = () => runSave([{ adapter: a, datasets: ['a', 'b'] }], settingsOf(root, 'toyd', { s: { refetchDays: [DAY] } }))
+                        if (stored !== 'absent') {
+                            assert.deepEqual((await go()).missing, lack ? ms : [], tag)
+                        }
+                        if (stored === 'headMissing') {
+                            damage.headMissing(path.join(root, 'toyd', 'daily', '2026', `${DAY}.head.json`))
+                        }
+                        mode = 'empty'
+                        let r = await go()
+                        assert.equal(nOpen, 0, tag)
+                        let got = [r.shrunk.map((x) => x.nOld), r.notInResponse.map((x) => x.n), r.nPending, r.unavailable.length]
+                        if (stored === 'absent') {
+                            assert.deepEqual([got, r.nMarked], [[[], [], cls === 'transient' ? 1 : 0, cls === 'outOfWindow' ? 1 : 0], ['closed', 'notListed', 'unconfirmed'].includes(cls) ? 1 : 0], tag)
+                            assert.deepEqual(r.missing, cls === 'unconfirmed' ? [{ dataset: 'a', unit: DAY }, { dataset: 'b', unit: DAY }] : [], tag)
+                            continue
+                        }
+                        if (stored === 'headMissing' && cls !== 'outOfWindow') {
+                            assert.deepEqual([r.failed.map((x) => x.kind), got, r.missing], [['unrepaired'], [[], [], 0, 0], []], tag)
+                            continue
+                        }
+                        assert.deepEqual([got, r.failed], [wantOf(commit, stored === 'none' ? 0 : 2, cls), []], tag)
+                        assert.deepEqual(r.missing, lack ? ms : [], tag)
+                    }
+                }
+            }
+        }
+        assert.equal(n, 80)
     })
 
     it('runRead只檢核範圍內之單位: 範圍外之壞檔不影響, 範圍含之即拒', async function() {

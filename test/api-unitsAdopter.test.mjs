@@ -11,7 +11,7 @@ import { makeDailyAdapter, dailyRoute, makeMonthlyAdapter, monthlyRoute, makeYea
 import * as netGuard from './tools/netGuard.mjs'
 
 
-//規格: sgud/rule/rulebook_contract.md 之 SRC-REQ-7(同一注入之時鐘於多次呼叫共用節制與冷卻; R3)、SRC-UNIT-2(不合格之已存檔無從重建者不覆寫、記unrepaired; R8)、SRC-UNIT-8(env.fetch之標籤、env.shared、env.stored; R2、R9)、SRC-UNIT-9(failed之request; R12)、SRC-UNIT-14(isOpen之stored與「轉為不開放者只更新表頭」; R4)、帳本SRC-UNIT-8之分頁型範例(計數查詢核對回應完整; R7)、SRC-UNIT-11(下載之invalid、讀取辨識只有本體之單位; 主控裁示)
+//規格: sgud/rule/rulebook_request.md 之 SRC-REQ-7(同一注入之時鐘於多次呼叫共用節制與冷卻; R3)、SRC-UNIT-2(不合格之已存檔無從重建者不覆寫、記unrepaired; R8)、SRC-UNIT-8(env.fetch之標籤、env.shared、env.stored; R2、R9)、SRC-UNIT-9(failed之request; R12)、SRC-UNIT-14(isOpen之stored與「轉為不開放者只更新表頭」; R4)、帳本SRC-UNIT-8之分頁型範例(計數查詢核對回應完整; R7)、SRC-UNIT-11(下載之invalid、讀取辨識只有本體之單位; 主控裁示)
 //需求出處: 採用端回饋(第831項 R1~R12); 合成資料之玩具來源(test/tools/toyAdapters.mjs)
 
 

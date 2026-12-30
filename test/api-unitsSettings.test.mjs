@@ -7,7 +7,7 @@ import { waitUntil } from './tools/fakeTimers.mjs'
 import * as netGuard from './tools/netGuard.mjs'
 
 
-//規格: sgud/rule/rulebook_contract.md 之 SRC-UNIT-12(runSave、runDownload、runRead之設定: 入口取快照, 檢測之值即使用之值; 陣列元素逐一檢測; 訊息指明不合之鍵)、SRC-UNIT-1(存檔與下載之失敗分類一致; 停止於下一個單位前生效)、SRC-UNIT-11(無分桶之報表略過根層之子資料夾)
+//規格: sgud/rule/rulebook_unit.md 之 SRC-UNIT-12(runSave、runDownload、runRead之設定: 入口取快照, 檢測之值即使用之值; 陣列元素逐一檢測; 訊息指明不合之鍵)、SRC-UNIT-1(存檔與下載之失敗分類一致; 停止於下一個單位前生效)、SRC-UNIT-11(無分桶之報表略過根層之子資料夾)
 //來源為合成資料且不送請求(obtain直接回本體); netGuard擋非本機之連線
 
 
@@ -221,7 +221,7 @@ describe('api-unitsSettings', function() {
 
         let base = settingsOf('throw')
         for (let k of Object.keys(base)) {
-            assert.equal(await messageOf(save(a, withThrow(base, k))), 'invalid settings: must be a readable object', k)
+            assert.match(String(await messageOf(save(a, withThrow(base, k)))), new RegExp(`^invalid settings\\.${k}: must be `), k) //訊息指明該鍵(各鍵之全文見api-inputs)
         }
         assert.equal(await messageOf(save(a, { ...base, endpoints: withThrow({}, 'demo') })), MSG_ENDPOINTS)
         assert.equal(await messageOf(save(a, { ...base, run: withThrow(rsOf(), 'timeRequest') })), 'invalid settings.run: must be the result of readRun')

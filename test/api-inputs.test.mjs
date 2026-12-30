@@ -13,7 +13,7 @@ import { makeDailyAdapter, dailyRoute } from './tools/toyAdapters.mjs'
 import * as netGuard from './tools/netGuard.mjs'
 
 
-//規格: sgud/rule/rulebook_contract.md 之 SRC-PATH-1(寫入目標之路徑: Windows保留名與以點、空白結尾之段於連網與建夾之前拒絕; 只供讀取者不檢)、SRC-OPT-2(opt本身與opt.proxy)、SRC-OPT-9(設定之讀取以wsemi之getOptReader, 讀取拋錯為固定訊息; 陣列元素為存取器者拒)、SRC-REQ-9(帶帳密之網址不送出)、SRC-STORE-2(表頭之讀取: 毀損與暫時讀不到分開, 檔首之BOM可讀)、SRC-ADP-2(固定時差之時鐘)
+//規格: sgud/rule/rulebook_contract.md、rulebook_request.md 之 SRC-PATH-1(寫入目標之路徑: Windows保留名與以點、空白結尾之段於連網與建夾之前拒絕; 只供讀取者不檢)、SRC-OPT-2(opt本身與opt.proxy)、SRC-OPT-9(設定之讀取以wsemi之getOptReader, 讀取拋錯為固定訊息; 陣列元素為存取器者拒)、SRC-REQ-9(帶帳密之網址不送出)、SRC-STORE-2(表頭之讀取: 毀損與暫時讀不到分開, 檔首之BOM可讀)、SRC-ADP-2(固定時差之時鐘)
 
 
 let fdRoot = path.resolve('./test/_tmp/api-inputs')
@@ -329,6 +329,76 @@ describe('api-inputs', function() {
             assert.deepEqual(t.last, [7, 5])
         })
 
+        it('runSave、runDownload、runRead: 設定之各鍵讀取拋錯者以該鍵之固定訊息拒絕(不外露原錯誤), 先於連網與建夾; 每鍵只讀一次', async function() {
+            //規格: SRC-OPT-9(讀取拋錯者拋該鍵之固定訊息)、SRC-UNIT-12(訊息指明不合之鍵; ctx之單一訊息列出全部欄位)
+            let a = makeDailyAdapter({ days: DAYS })
+            let gs = [{ adapter: a, datasets: ['rows'] }]
+            let root = path.join(fdRoot, 'unreadable')
+            let errOf = (p) => p.then(() => null, (err) => err)
+            let check = async (p, msg, tag) => {
+                let err = await errOf(p)
+                assert.equal(err && err.message, msg, tag)
+                assert.equal(Object.prototype.hasOwnProperty.call(err, 'cause'), false, tag)
+            }
+            let TIMERS = 'must be an object with functions now, mono, sleep, timeout and cancel'
+            let wantS = {
+                root: 'must be an absolute path',
+                endpoints: 'must be an object of URLs keyed by source',
+                endpointExact: 'must be a boolean',
+                from: 'must be a date string YYYY-MM-DD or null',
+                to: 'must be a date string YYYY-MM-DD or null',
+                refetchDays: 'must be the result of readRefetch',
+                refetchRecent: 'must be a non-negative integer',
+                recheckMissing: 'must be a boolean',
+                run: 'must be the result of readRun',
+                timers: TIMERS,
+            }
+            for (let k of Object.keys(wantS)) {
+                await check(runSave(gs, withThrow(settingsOf(root), k)), `invalid settings.${k}: ${wantS[k]}`, k)
+            }
+            await check(runSave(gs, settingsOf(root, { endpoints: withThrow({}, 'toyd') })), `invalid settings.endpoints: ${wantS.endpoints}`, 'endpoints.toyd')
+            for (let k of RUN_KEYS) { //含不逐鍵檢測者(如userAgent、onTrace): 讀取拋錯皆不得當成其值
+                await check(runSave(gs, settingsOf(root, { run: withThrow(rsOf(), k) })), `invalid settings.run: ${wantS.run}`, `run.${k}`)
+            }
+            for (let k of ['adapter', 'datasets']) {
+                await check(runSave([withThrow(gs[0], k)], settingsOf(root)), 'invalid groups[0]: must be { adapter, datasets } with an adapter from defineAdapter and a non-empty subset of its datasets', `groups.${k}`)
+            }
+            let ctxD = { endpoint: s1.base, from: DAYS[0], to: DAYS[0], dataset: 'rows', run: rsOf() }
+            let MSG_D = 'invalid ctx: must be { endpoint, from, to, dataset, run }'
+            for (let [k, msg] of [['endpoint', MSG_D], ['from', MSG_D], ['to', MSG_D], ['dataset', MSG_D], ['run', MSG_D], ['endpointExact', 'invalid ctx.endpointExact: must be a boolean'], ['timers', `invalid ctx.timers: ${TIMERS}`]]) {
+                await check(runDownload(a, withThrow(ctxD, k)), msg, `ctx.${k}`)
+            }
+            for (let k of ['root', 'from', 'to', 'dataset', 'codes']) {
+                await check(runRead(a, withThrow({ root, from: null, to: null, dataset: 'rows', codes: null }, k)), 'invalid ctx: must be { root, from, to, dataset, codes }', `read ctx.${k}`)
+            }
+
+            //整個設定不可讀(已撤銷之Proxy、非一般物件)者為整體之訊息
+            let rv = Proxy.revocable({}, {})
+            rv.revoke()
+            for (let v of [rv.proxy, null, [], 5, new Map()]) {
+                await check(runSave(gs, v), 'invalid settings: must be a readable object')
+                await check(runDownload(a, v), MSG_D)
+            }
+            assert.equal(s1.reqs.length, 0)
+            assert.equal(fs.existsSync(root), false)
+
+            //可讀者每鍵只讀一次, 結果同一般物件
+            let cnt = {}
+            let o = {}
+            for (let [k, v] of Object.entries({ ...settingsOf(root), endpointExact: false, timers: null })) {
+                Object.defineProperty(o, k, {
+                    enumerable: true,
+                    get: () => {
+                        cnt[k] = (cnt[k] || 0) + 1
+                        return v
+                    },
+                })
+            }
+            let r = await runSave(gs, o)
+            assert.deepEqual([r.status, r.nSaved], ['saved', DAYS.length])
+            assert.deepEqual(cnt, Object.fromEntries(Object.keys(o).map((k) => [k, 1])))
+        })
+
         it('createSync: 各鍵讀取拋錯者拋該鍵之固定訊息; onTrace為null者視為未給', function() {
             let s = { timeSyncInterval: 1000, label: 'demo' }
             let f = async () => {}
@@ -463,6 +533,18 @@ describe('api-inputs', function() {
         assert.equal(c.dayOf(253402300800000 - 480 * 60000 - 1), '9999-12-31')
         assert.equal(c.dayOf(-62167219200000 - 480 * 60000), '0000-01-01')
         assert.equal(c.dayOf(1.5), '1970-01-01')
+    })
+
+    it('固定時差之時鐘: 不是數值者(null、布林、BigInt、Date物件、數字字串、陣列、Symbol)不換算, 一律以同一固定訊息拋錯; 數值照算', function() {
+        //規格: SRC-ADP-2(時刻不是有限數者拋固定訊息)
+        for (let off of [0, 480, -300]) {
+            let c = fixedOffsetClock(off)
+            for (let v of [null, true, false, 1n, new Date(0), '0', '', [], [5], {}, Symbol('x'), () => 5]) {
+                assert.equal(msgOf(() => c.dayOf(v)), 'invalid ms: must be a number of milliseconds within the years 0000 to 9999', `${off} ${String(v)}`)
+            }
+            assert.equal(c.dayOf(-off * 60000), '1970-01-01')
+            assert.equal(c.dayOf(-off * 60000 - 1), '1969-12-31')
+        }
     })
 
 })

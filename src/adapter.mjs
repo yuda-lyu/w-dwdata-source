@@ -221,7 +221,7 @@ let fixedOffsetClock = (offsetMin) => {
     return Object.freeze({
         offsetMin,
         dayOf: (ms) => {
-            let day = date2dayTZ(ms + off, 'UTC') //以平移後之時刻取UTC之日
+            let day = Number.isFinite(ms) ? date2dayTZ(ms + off, 'UTC') : '' //先判為有限數才平移(null與布林相加即成數值, BigInt不能與數值相加); 以平移後之時刻取UTC之日
             if (day === '') {
                 throw new Error('invalid ms: must be a number of milliseconds within the years 0000 to 9999')
             }

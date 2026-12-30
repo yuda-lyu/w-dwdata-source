@@ -6,7 +6,9 @@
 
 | 檔 | 內容 |
 |---|---|
-| `rulebook_contract.md` | 底層之契約:公開面、請求層、節制、單位檔、鉤子、單位迴圈與提交、同步、選項(SRC-API、SRC-REQ、SRC-STORE、SRC-ADP、SRC-CB、SRC-PATH、SRC-UNIT、SRC-SYNC、SRC-OPT),各條附站點全集、測試檔與盤點指令 |
+| `rulebook_contract.md` | 底層之契約:公開面、單位檔、鉤子、使用端回呼、寫入目標之路徑、選項、變異驗證(SRC-API、SRC-STORE、SRC-ADP、SRC-CB、SRC-PATH、SRC-OPT),各條附站點全集、測試檔與盤點指令 |
+| `rulebook_request.md` | 請求層(請求之檢測與快照、分類、重試與 Retry-After、以鍵節制與冷卻、本體上限、轉址、時鐘注入、觀察事件;SRC-REQ-1～12)、同步(`createSync`;SRC-SYNC-1) |
+| `rulebook_unit.md` | 單位迴圈與提交(迴圈、補回與守門、空回應、失敗與停抓、依鍵提交、寫前驗、`obtain`、結果物件、紀錄與事件、讀取與下載、設定不合、縮減之解除、開放中之表頭更新;SRC-UNIT-1～14) |
 | `rulebook_users.md` | 各使用端(家族之來源型套件)與鉤子之對應、遷移注意事項 |
 
 ## 通則(跨各類)
@@ -23,3 +25,4 @@
 - 晚於 1.0.23(ds1728;改前、改後與使用端之改法見 README〈Breaking changes〉):請求之 `method`、`headers`、`body` 無法照送者回 `invalidRequest`(SRC-REQ-9);`runDownload` 遇缺 `attempts` 之失敗回 `obtainError`(SRC-UNIT-11);`datasets`、`refetchDays` 之空洞拒收、設定之訊息指明該鍵(SRC-UNIT-12);一輪開始前停止者不執行該輪(SRC-SYNC-1);標頭名不分大小寫(SRC-REQ-12).
 - 晚於 1.0.24(dw1798;改前、改後與使用端之改法見 README〈Breaking changes〉,各使用端之跟改見 `rulebook_users.md`〈晚於 1.0.24 之影響〉):已存之檔不合格而來源回無資料者一律記 `unrepaired`(SRC-UNIT-2、-3、-6);補回表頭而有舊鍵缺席之單位其後各輪仍重取並回報(SRC-UNIT-14);`syncDone` 之回調內 `run()` 與停止後再 `run()` 之語意(SRC-SYNC-1);`attempt` 之回調內停止者不送出(SRC-REQ-7);資料根目錄拒絕純空白與純空白之路徑段(SRC-UNIT-12、SRC-OPT-6);`onTrace` 不是函數者警告(SRC-OPT-4);冷卻中而未送出之紀錄同鍵至多一列(SRC-UNIT-10).新增之選項:`settings.exact`、`endpointExact`(SRC-OPT-5、SRC-UNIT-12).
 - 晚於 1.0.25(sn1902;改前、改後與使用端之改法見 README〈Breaking changes〉,各使用端之跟改見 `rulebook_users.md`〈晚於 1.0.25 之影響〉):寫入目標之路徑拒 Windows 保留名與以點、空白結尾之段(SRC-PATH-1);鉤子可為 `async`、須同步之回呼給成 `async` 者拒(SRC-CB-1~4);帶帳密之網址不送出(SRC-REQ-9、-6);`checkName` 拒純空白(SRC-OPT-6);`rejectProxy` 於 `opt` 無效時拋錯(SRC-OPT-3);設定之讀取拋錯為固定訊息、陣列元素為存取器者拒(SRC-OPT-9);表頭帶 BOM 者可讀(SRC-STORE-2);`dayOf` 只收年份 0000~9999(SRC-ADP-2).
+- 晚於 1.0.26(fh1951;改前、改後與使用端之改法見 README〈Breaking changes〉):回空而歸為 `outOfWindow` 或 0 鍵之 `transient` 之已存單位亦記 `missing`(SRC-UNIT-3);`dayOf` 只收數值(SRC-ADP-2);`runSave`、`runDownload` 之設定讀取拋錯者改為該鍵之訊息(SRC-OPT-9);停止後才登記之 `onStop` 回呼之同步拋錯不外流(SRC-SYNC-1).

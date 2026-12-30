@@ -1,10 +1,10 @@
 # 狀態
 
-本檔記載當前已開發功能之最新狀態(現況,不寫過程);藍圖見 `sgud/rule/rulebook.md`(索引)、`rulebook_contract.md`(底層之契約)、`rulebook_users.md`(各使用端之對應).
+本檔記載當前已開發功能之最新狀態(現況,不寫過程);藍圖見 `sgud/rule/rulebook.md`(索引)、`rulebook_contract.md`、`rulebook_request.md`、`rulebook_unit.md`(底層之契約)、`rulebook_users.md`(各使用端之對應).
 
 ## 版本與發布
 
-- `package.json` 之 version 為 1.0.25(發布由使用者之流程,本套件不自行升版).工作樹另含晚於 1.0.25 之改動(sn1902 修正輪;行為改變見 README〈Breaking changes〉).只依 wsemi(`^1.9.129`;Level 4;不宣告 dayjs).
+- `package.json` 之 version 為 1.0.26(發布由使用者之流程,本套件不自行升版).工作樹另含晚於 1.0.26 之改動(fh1951 修正輪;行為改變見 README〈Breaking changes〉).只依 wsemi(`^1.9.129`;Level 4;不宣告 dayjs).
 - 建置:`toolg/gDistRollup.mjs` 產 `dist/w-dwdata-source.umd.js`(UMD,具名匯出;外部模組 path、fs、zlib、crypto).`npm pack` 之包於乾淨目錄安裝後,UMD 與 `src/WDwdataSource.mjs` 之匯出相同(27 個),`test/tools/` 七個工具(含 `syncStop`)可深層取用,ESM 與 UMD 之 `timeGrace` 讀取與 `runSave` 之拒收一致(2026-12-03 驗,1.0.2 之內容;匯出之名稱其後未變).
 
 ## 各功能
@@ -20,14 +20,14 @@
 | 使用端回呼給成 `async` 者:判斷資料之鉤子等待其結果,須立即判定者收到 thenable 即拒並接住其拒絕,回傳不影響結果者只接住其拒絕 | 完成(晚於 1.0.25) | SRC-CB-1~4 | `api-callbacks` |
 | 寫入目標之路徑(`fdData`、分桶名;Windows 保留名與以點、空白結尾之段於建夾與連網之前拒絕;讀取之路徑不套) | 完成(晚於 1.0.25) | SRC-PATH-1 | `api-inputs`、`unit-opts` |
 | 單位迴圈、依鍵提交、寫前驗、結果物件(failed 之 request;unrepaired;env.stored 系列;env.shared;請求標籤;isOpen 之 stored 與只更新表頭;obtain 之 fetchedAt;合格之已存資料而回空 transient 者回報縮減,outOfWindow 照舊 unavailable;不合格之已存檔而回空者一律 unrepaired;補回表頭而有舊鍵缺席者其後各輪仍重取;同一資料夾之各種寫法共用一把互斥;冷卻中而未送出者同鍵只印一列) | 完成(1.0.2:R2、R4、R8、R9、R12;第838項①;1.0.25:後四項) | SRC-UNIT-1~14(第838項:SRC-UNIT-3) | `api-units`、`api-unitsAdopter`、`api-unitsRepair`、`api-unitsSettings` |
-| 各入口之設定(呼叫時快照、陣列逐元素檢測、網址正規化或照所給〔`endpointExact`〕、資料根目錄拒純空白段、訊息指明該鍵;陣列元素為存取器者不讀而拒) | 完成(1.0.24;1.0.25:照所給、純空白段;晚於 1.0.25:末項) | SRC-UNIT-12 | `api-unitsSettings`、`api-units`、`api-unitsAdopter`、`api-inputs` |
+| 各入口之設定(呼叫時快照、陣列逐元素檢測、網址正規化或照所給〔`endpointExact`〕、資料根目錄拒純空白段、訊息指明該鍵;陣列元素為存取器者不讀而拒;讀取拋錯者指明該鍵) | 完成(1.0.24;1.0.25:照所給、純空白段;1.0.26:存取器;晚於 1.0.26:末項) | SRC-UNIT-12 | `api-unitsSettings`、`api-units`、`api-unitsAdopter`、`api-inputs` |
 | 讀取與下載(下載之 invalid 與存檔一致;讀取辨識只有本體之單位;讀取跟隨符號連結與目錄連結;根層無法判定之連結依有無分桶分流;無分桶者不讀子資料夾;下載與存檔之失敗分類共用) | 完成(1.0.2:主控裁示;第838項②與外審 B1、B2;1.0.24:後二項) | SRC-UNIT-11 | `api-units`、`api-unitsAdopter`、`api-unitsSettings` |
 | 同步(含測試輔助 `stopAtSyncDone`;一輪開始前停止者不執行該輪;`syncDone` 送出前即放開,回調內 `run()` 立即開新輪;停止後再 `run()` 者於舊輪結束後立即開新輪) | 完成(1.0.2:R11;1.0.24:開始前停止;1.0.25:後二項) | SRC-SYNC-1 | `unit-sync`(含隨機排程 `test/tools/syncSchedule.mjs`)、`api-units` |
 | 選項(家族對 dspec 之單一實作;proxy 拒收;timeGrace 非負安全整數;`debug`、`funLog` 最後讀;`onTrace` 非函數者 debug 時警告;端點可照所給;設定之檢查與逐鍵快照用 wsemi 之 `getOptReader`、`chkValues`) | 完成(1.0.2:R5;1.0.25:`debug` 至端點;晚於 1.0.25:末項) | SRC-OPT-1~9 | `unit-opts`、`api-inputs` |
 | 文件(R6 逐列檢核在 obtain、R7 計數核對之範例、R10 全史全部重取之寫法) | 完成 | rulebook_users | README、`toyAdapters.mjs` |
 
 - 日期處理(G-5):套件內無自寫曆法運算(rfc850 之世紀規則刻意保留);`test/tools/toyAdapters.mjs` 之日/月列舉亦改用 wsemi.
-- 測試:`npm test` 273 案全綠(14 檔).變異 244 項:全數殺死(2026-12-29).清單 `test/tools/mutations.mjs`,跑器 `test/tools/mutate.mjs`.本套件無瀏覽器 e2e,改動範圍 → 測試檔之對照:任何 `src/`、`test/tools/` 改動一律全跑(數秒).
+- 測試:`npm test` 277 案全綠(14 檔,2026-12-31).變異 251 項:本輪新增或受改動影響之 13 項全數殺死;其餘 238 項於 2026-12-29 全數殺死,本輪只核對錨點與語法.清單 `test/tools/mutations.mjs`,跑器 `test/tools/mutate.mjs`.本套件無瀏覽器 e2e,改動範圍 → 測試檔之對照:任何 `src/`、`test/tools/` 改動一律全跑(數秒).
 - 使用端之相容(第838項,2026-12-03):以本輪之包取代三個使用端複本之 `node_modules` 後,日報型 84/84、全史型 78/78、分頁型 83/83(取代前基準同數),無須改其測試;影響見 `rulebook_users.md`〈第838項對使用端之影響〉⑮⑯.第846項同法(改前版/改後版各跑):三者前後皆 84/78/83,使用端無須改動.
 
 ## sn1902 修正輪(2026-12-29)
@@ -36,11 +36,18 @@
 - 有效輸入之結果不變:以隨機來源對拍改前改後 1,200 組(4 種子)無一處不同.
 - 使用端之影響與以本版跑三者 `unit-*`、`api-*` 之結果見 `rulebook_users.md`〈晚於 1.0.25 之影響〉;刻意不套之同形站點見 SRC-OPT-9、SRC-CB-1~4、SRC-PATH-1.
 
+## fh1951 修正輪(2026-12-31,晚於 1.0.26)
+
+- 時差時鐘之 `dayOf` 先判有限數(SRC-ADP-2);已存資料而資料集無列之單位,回空之每一條路徑皆記入 `missing`(SRC-UNIT-3);設定逐鍵取快照,讀取拋錯者指明該鍵(SRC-OPT-9);停止後才登記之 `onStop` 回呼同步拋錯者不影響該輪(SRC-SYNC-1).
+- 只改文件:分桶於單位列出後判定(SRC-PATH-1);`signal.onTrace` 優先於執行參數之 `onTrace`;`recheckMissing` 只重驗 `'unconfirmed'` 記號與資料集無列者.
+- 使用端之影響見 `rulebook_users.md`〈晚於 1.0.26 之影響〉(只核對原始碼,未以本版跑其測試).
+- 驗證:全套 277 案全綠;改動行之機械變異 71 項,首輪殺死 66 項,補強 `api-unitsRepair` 之案後 4 項轉為殺死,1 項等價(`Symbol` 之說明文字).
+
 ## 已知缺口與待辦
 
 - 各使用端之正式改用(依 `rulebook_users.md` 之影響表移除權宜;第838項之 ⑮⑯ 為選配之清理)由各使用端之實作輪進行.
-- 已知限制(既有,未改):分桶夾名之大小寫別名讀取不列(SRC-UNIT-11);closed、notListed、unconfirmed 而已存資料為 0 鍵者 replace 記 shrunk(nOld 0)、merge 不記(SRC-UNIT-3).待主控裁示:outOfWindow 而已存之檔不合格但可解析者,現照舊記 `unavailable`(不記 `unrepaired`,亦不納入縮減回報).
-- `rulebook_contract.md` 已逾 40 KB,宜依類型拆檔(本輪未拆).
+- 已知限制(既有,未改):分桶夾名之大小寫別名讀取不列(SRC-UNIT-11);closed、notListed、unconfirmed 而已存資料為 0 鍵者 replace 記 shrunk(nOld 0)、merge 不記(SRC-UNIT-3).刻意維持(2026-12-31):outOfWindow 而已存之檔不合格但可解析者記 `unavailable`,不記 `unrepaired`,亦不納入縮減回報——來源已不提供該單位,無從重取,原檔保留.
+- `rulebook_contract.md` 已於 2026-12-30 依類型分冊(`rulebook_request.md`、`rulebook_unit.md`).
 - rfc850-date 之兩位數年依年份(非完整時刻)比較 50 年界:恰超過 50 年零數秒者仍取未來之世紀(第846項前後行為相同;`Retry-After` 之實務值遠低於此,未改).
 - 檔案符號連結之讀取只以替身驗(本機無建立之權限);真實之檔案符號連結待有權限之環境(Linux 或開發人員模式)重跑 `api-unitsAdopter`〈第838項〉(該案於可建立時自動改用真連結).
 - 每輪全驗已存單位(解壓並 `checkStored`)之成本未量測(設計報告 R16);長歷史之使用端改用時量測.

@@ -1,5 +1,5 @@
 //mutations, 變異之清單(供test/tools/mutate.mjs): 每項 { id, file, anchor(須於該檔恰出現1次), repl, desc, files(選用; 只跑這些測試檔) }; 改碼使錨點改變者同步改此清單(跑器報ANCHOR即須處理)
-//M01~M53: 1.0.0~1.0.1之契約(帳本SRC-*); N01~N22: 1.0.2之採用端回饋(R1~R12); N23~N48: 外審所補之測試; N49~N56: 下載與讀取之分類(主控裁示); N57~N77: 已存資料之單位而本輪回空之回報、讀取時以連結保存之單位(第838項; N70~N77為外審所補); N78~N111: 請求之檢測與快照、排隊中停止、設定之快照與選填之null; N112~N113: 標頭名不分大小寫; N114~N141: 互斥之鍵、同步之重新起動、觀察回調內停止、不合格之已存檔、取得時刻不明、網址照所給、資料根目錄、重試等待與未送出之紀錄(晚於1.0.24); N142~N174: 寫入目標之路徑、回呼之同步與非同步、帶帳密之網址、表頭之讀取(晚於1.0.25)
+//M01~M53: 1.0.0~1.0.1之契約(帳本SRC-*); N01~N22: 1.0.2之採用端回饋(R1~R12); N23~N48: 外審所補之測試; N49~N56: 下載與讀取之分類(主控裁示); N57~N77: 已存資料之單位而本輪回空之回報、讀取時以連結保存之單位(第838項; N70~N77為外審所補); N78~N111: 請求之檢測與快照、排隊中停止、設定之快照與選填之null; N112~N113: 標頭名不分大小寫; N114~N141: 互斥之鍵、同步之重新起動、觀察回調內停止、不合格之已存檔、取得時刻不明、網址照所給、資料根目錄、重試等待與未送出之紀錄(晚於1.0.24); N142~N174: 寫入目標之路徑、回呼之同步與非同步、帶帳密之網址、表頭之讀取(晚於1.0.25); N180~N186: 回空之各路徑記入缺列、時刻之判定、讀取拋錯之鍵、停止後登記之回呼(晚於1.0.26)
 
 
 let MUTATIONS = [
@@ -138,7 +138,7 @@ let MUTATIONS = [
     { id: 'N73', file: 'src/units.mjs', anchor: 'let tf = await typeOf(path.join(dir, e.name), f)', repl: 'let tf = f.name.endsWith(\'.body.gz\') && f.isSymbolicLink() ? null : await typeOf(path.join(dir, e.name), f)', desc: '分桶夾內只有本體之連結單位靜默漏讀(外審G3)' },
     { id: 'N74', file: 'src/units.mjs', anchor: 'if (await isKey(k) && await bucketOfSafe(adapter, k) === e.name && inRange(k)) {', repl: 'if (await isKey(k) && await bucketOfSafe(adapter, k) === e.name && (inRange(k) || f.isSymbolicLink())) {', desc: '分桶夾內之連結單位不經範圍篩選(外審G4)' },
     { id: 'N75', file: 'src/units.mjs', anchor: 'if (protect) {\n                unrepaired() //不以記號覆寫', repl: 'if (protect && !guard) {\n                unrepaired() //不以記號覆寫', desc: '本體可解析之不合格檔而回空者記縮減(不記unrepaired)' },
-    { id: 'N76', file: 'src/units.mjs', anchor: 'noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', repl: 'if (ex.state === \'ok\') {\n                    writeHead(files, ex.head)\n                }\n                noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', desc: '回空之縮減仍以相同位元組重寫表頭(外審G5)' },
+    { id: 'N76', file: 'src/units.mjs', anchor: 'await noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', repl: 'if (ex.state === \'ok\') {\n                    writeHead(files, ex.head)\n                }\n                await noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', desc: '回空之縮減仍以相同位元組重寫表頭(外審G5)' },
     { id: 'N77', file: 'src/units.mjs', anchor: 'if (hasData) {\n                //合格之已存資料之單位而本輪回空', repl: 'if (hasData && cls !== \'closed\') {\n                //合格之已存資料之單位而本輪回空', desc: 'closed之記號覆寫已存資料(外審G6)' },
     { id: 'N78', file: 'src/request.mjs', anchor: 'if (typeof r.method !== \'string\' || !/^(?:get|post)$/i.test(r.method)) {', repl: 'if (typeof r.method !== \'string\') {', desc: '請求之方法不限GET與POST' },
     { id: 'N79', file: 'src/request.mjs', anchor: 'method = r.method.toUpperCase()', repl: 'method = r.method', desc: '小寫之方法不正規化' },
@@ -164,7 +164,7 @@ let MUTATIONS = [
     { id: 'N99', file: 'src/units.mjs', anchor: 'chkValues(q.datasets, \'S3\', \'datasets\'', repl: 'chkValues(Array.isArray(q.datasets) ? q.datasets.filter(() => true) : q.datasets, \'S3\', \'datasets\'', desc: '陣列之空洞不檢測' },
     { id: 'N100', file: 'src/units.mjs', anchor: 'endpoints[k] = toEndpoint(endpoints[k], { exact }) //', repl: 'endpoints[k] = toEndpoint(endpoints[k], { exact }) === endpoints[k] ? endpoints[k] : null //', desc: '存檔拒收未正規化之網址' },
     { id: 'N101', file: 'src/units.mjs', anchor: 'let endpoint = ctx === null ? null : toEndpoint(ctx.endpoint, { exact })', repl: 'let endpoint = ctx === null || toEndpoint(ctx.endpoint, { exact }) !== ctx.endpoint ? null : ctx.endpoint', desc: '下載拒收未正規化之網址' },
-    { id: 'N102', file: 'src/units.mjs', anchor: 'r[k] = o[k]\n        }\n        return r', repl: 'r[k] = o[k]\n        }\n        return o', desc: '設定不取快照' },
+    { id: 'N102', file: 'src/units.mjs', anchor: 'r[k] = UNREADABLE\n        }\n    }\n    return r', repl: 'r[k] = UNREADABLE\n        }\n    }\n    return o', desc: '設定不取快照' },
     { id: 'N103', file: 'src/units.mjs', anchor: 'refetchDays: refetchDays.vs, refetchRecent', repl: 'refetchDays: s.refetchDays, refetchRecent', desc: 'refetchDays用原陣列' },
     { id: 'N104', file: 'src/units.mjs', anchor: 'codes = new Set(codes)', repl: 'codes = ctx.codes', desc: 'codes用原Set' },
     { id: 'N105', file: 'src/units.mjs', anchor: 'for (let k of [\'from\', \'to\']) {', repl: 'for (let k of [\'from\']) {', desc: '不檢settings.to' },
@@ -257,6 +257,13 @@ let MUTATIONS = [
     { id: 'N177', file: 'src/timers.mjs', anchor: 't.timeout.bind(t)', repl: 't.timeout.bind(undefined)', desc: 'SRC-REQ-7: 注入之timers不以原物件為接收者' },
     { id: 'N178', file: 'src/units.mjs', anchor: 'res.nSkipped++\n                await noteMissing(u, exParsed)', repl: 'res.nSkipped++', desc: 'SRC-UNIT-3: 略過之單位不記缺列' },
     { id: 'N179', file: 'src/units.mjs', anchor: 'o = await adapter.obtain(u, await makeEnv(run, adapter, base, u.key))\n        }\n        catch (err) {\n            return', repl: 'o = await adapter.obtain(u, await makeEnv(run, adapter, base, null))\n        }\n        catch (err) {\n            return', desc: 'SRC-UNIT-11: 下載之失敗紀錄不指明單位' },
+    { id: 'N180', file: 'src/units.mjs', anchor: '                if (hasData) {\n                    await noteMissing(u, exParsed)\n                }\n                emit(u, \'unavailable\')', repl: '                emit(u, \'unavailable\')', desc: 'SRC-UNIT-3: outOfWindow而已存之單位不記缺列' },
+    { id: 'N181', file: 'src/units.mjs', anchor: '                    await noteMissing(u, exParsed)\n                    emit(u, \'pending\')', repl: '                    emit(u, \'pending\')', desc: 'SRC-UNIT-3: transient而已存為0鍵之單位不記缺列' },
+    { id: 'N182', file: 'src/adapter.mjs', anchor: 'Number.isFinite(ms) ? date2dayTZ(ms + off, \'UTC\') : \'\'', repl: 'date2dayTZ(ms + off, \'UTC\')', desc: 'SRC-ADP-2: 時刻先運算再判(null、布林得出日期)' },
+    { id: 'N183', file: 'src/units.mjs', anchor: '            r[k] = UNREADABLE\n', repl: '            return null\n', desc: 'SRC-OPT-9: 讀取拋錯者得整體之訊息而不指明該鍵' },
+    { id: 'N184', file: 'src/units.mjs', anchor: ' && !Object.values(rs).includes(UNREADABLE) &&', repl: ' &&', desc: 'SRC-OPT-9: 執行參數內讀取拋錯之鍵被當成其值' },
+    { id: 'N185', file: 'src/units.mjs', anchor: ' || ctx.codes === UNREADABLE) {', repl: ') {', desc: 'SRC-OPT-9: 讀取之codes讀取拋錯者被當成其值' },
+    { id: 'N186', file: 'src/sync.mjs', anchor: '                    callStop(cb) //已停止後才登記者立即呼叫', repl: '                    dropThenable(cb())', desc: 'SRC-SYNC-1: 停止後才登記之回呼同步拋錯使該輪失敗' },
     /* eslint-enable no-template-curly-in-string */
 ]
 
