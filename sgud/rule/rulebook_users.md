@@ -97,6 +97,16 @@
 | ㊴ | 停止後才以 `onStop` 登記之回呼同步拋錯者不影響該輪 | [無](不自行登記) | [無] | [無] |
 | ㊵ | 〔文件〕傳入 `signal` 者,觀察回調以 `signal.onTrace` 為準 | [無](`createSync` 與執行參數兩處皆已給) | [無](同左) | [無](同左) |
 
+## 晚於 1.0.27 之影響(ds1788)
+
+標記同上表.
+
+| # | 改變 | 日報型 | 全史型 | 分頁型 |
+|---|---|---|---|---|
+| ㊶ | `opt.fdData` 之最末段含控制字元或 `<>:"|?*` 者(Windows),或含孤立之代理碼元者,於入口以 `opt.fdData` 之名稱拒絕 | 碼[無](經 `readFdWrite`);〔文〕README 原載「最末段由底層拒絕而訊息為 `settings.root`、同步任務於各輪回報 `error`」須更正 | 碼[無];〔文〕同左;〔測〕釘住該訊息者改用新字串 | 碼[無](經 `readFdWrite`) |
+| ㊷ | `runSave` 之 `settings`、`runRead` 之 `ctx` 可給 `rootName` | 選配:讀取之入口給 `rootName: 'fdData'`、存檔給 `rootName: 'opt.fdData'`,底層之訊息即為使用端之參數名 | 同左 | 同左 |
+| ㊸ | 跟隨同源轉址不等待原本體之取消 | [無](不跟隨轉址) | [無](不跟隨轉址) | [無](不跟隨轉址) |
+
 ## 自骨架遷移(第一個採用者之 `src/core/`)
 
 - 節制之選項名 `timeInterval` → `timeRequestGap`;各執行參數之預設改由來源以 `readRun(rd, defaults)` 給.

@@ -5,7 +5,7 @@ import { makeDailyAdapter, makeMonthlyAdapter, makeYearlyAdapter, daysOf, months
 import { checkAdapterContract } from './tools/adapterContract.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 SRC-ADP-1(defineAdapter只收21個鉤子, 形狀不合即同步拋固定訊息; 原則1預設拒絕)、SRC-ADP-2(fixedOffsetClock; X1)、SRC-ADP-3(鉤子之契約檢查工具; §7.6)
+//規格: sgud/rule/rulebook_contract.md 之 SRC-ADP-1(defineAdapter只收21個鉤子, 形狀不合即同步拋固定訊息; 原則1預設拒絕)、SRC-ADP-2(fixedOffsetClock; X1)、SRC-ADP-3(鉤子之契約檢查工具; §7.6)
 
 
 let base = () => ({

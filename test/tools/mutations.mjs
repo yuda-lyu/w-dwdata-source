@@ -1,5 +1,5 @@
 //mutations, 變異之清單(供test/tools/mutate.mjs): 每項 { id, file, anchor(須於該檔恰出現1次), repl, desc, files(選用; 只跑這些測試檔) }; 改碼使錨點改變者同步改此清單(跑器報ANCHOR即須處理)
-//M01~M53: 1.0.0~1.0.1之契約(帳本SRC-*); N01~N22: 1.0.2之採用端回饋(R1~R12); N23~N48: 外審所補之測試; N49~N56: 下載與讀取之分類(主控裁示); N57~N77: 已存資料之單位而本輪回空之回報、讀取時以連結保存之單位(第838項; N70~N77為外審所補); N78~N111: 請求之檢測與快照、排隊中停止、設定之快照與選填之null; N112~N113: 標頭名不分大小寫; N114~N141: 互斥之鍵、同步之重新起動、觀察回調內停止、不合格之已存檔、取得時刻不明、網址照所給、資料根目錄、重試等待與未送出之紀錄(晚於1.0.24); N142~N174: 寫入目標之路徑、回呼之同步與非同步、帶帳密之網址、表頭之讀取(晚於1.0.25); N180~N186: 回空之各路徑記入缺列、時刻之判定、讀取拋錯之鍵、停止後登記之回呼(晚於1.0.26)
+//M01~M53: 1.0.0~1.0.1之契約(帳本SRC-*); N01~N22: 1.0.2之採用端回饋(R1~R12); N23~N48: 外審所補之測試; N49~N56: 下載與讀取之分類(主控裁示); N57~N77: 已存資料之單位而本輪回空之回報、讀取時以連結保存之單位(第838項; N70~N77為外審所補); N78~N111: 請求之檢測與快照、排隊中停止、設定之快照與選填之null; N112~N113: 標頭名不分大小寫; N114~N141: 互斥之鍵、同步之重新起動、觀察回調內停止、不合格之已存檔、取得時刻不明、網址照所給、資料根目錄、重試等待與未送出之紀錄(晚於1.0.24); N142~N174: 寫入目標之路徑、回呼之同步與非同步、帶帳密之網址、表頭之讀取(晚於1.0.25); N180~N186: 回空之各路徑記入缺列、時刻之判定、讀取拋錯之鍵、停止後登記之回呼(晚於1.0.26); N187~N194: 寫入入口之代理碼元、轉址本體之取消、資料根目錄之顯示用名稱(晚於1.0.27)
 
 
 let MUTATIONS = [
@@ -147,7 +147,7 @@ let MUTATIONS = [
     { id: 'N82', file: 'src/request.mjs', anchor: '(typeof r.body !== \'string\' || (method === \'GET\' && r.body !== \'\'))', repl: 'typeof r.body !== \'string\'', desc: 'GET之本體靜默丟棄' },
     { id: 'N83', file: 'src/request.mjs', anchor: 'headers: isPlainObj(headers) ? { ...headers } : headers, body }', repl: 'headers, body }', desc: '標頭不複製(重試間之改動外溢)' },
     { id: 'N84', file: 'src/request.mjs', anchor: 'callLog(s.log, ', repl: 's.log(', desc: '紀錄之拋錯使請求reject' },
-    { id: 'N85', file: 'src/request.mjs', anchor: 'Promise.resolve(log(msg)).catch(() => {})', repl: 'log(msg)', desc: '紀錄之非同步拒絕成為未處理之拒絕' },
+    { id: 'N85', file: 'src/request.mjs', anchor: 'pm2resolve(log)(msg)', repl: 'log(msg)', desc: '紀錄之非同步拒絕成為未處理之拒絕' },
     { id: 'N86', file: 'src/request.mjs', anchor: 'let rd = getOptReader(\'w-dwdata-source createRequester\', st,', repl: 'if (st.redirect === null) {\n        throw new Error(\'null\')\n    }\n    let rd = getOptReader(\'w-dwdata-source createRequester\', st,', desc: '選填之設定為null者被拒' },
     { id: 'N87', file: 'src/request.mjs', anchor: 'let rdr = getOptReader(', repl: 'if (st.retry && st.retry.retryTimes === null) {\n        throw new Error(\'null\')\n    }\n    let rdr = getOptReader(', desc: 'retry之鍵為null者被拒' },
     { id: 'N88', file: 'src/request.mjs', anchor: 'if (isStopped(signal)) { //取得許可後', repl: 'if (false) { //取得許可後', desc: 'gate事件之回調內停止後仍送出' },
@@ -197,8 +197,8 @@ let MUTATIONS = [
     { id: 'N132', file: 'src/opts.mjs', anchor: 'if (!exact && !p.endsWith(\'/\')) {', repl: 'if (!p.endsWith(\'/\')) {', desc: 'exact無效(一律補結尾斜線)' },
     { id: 'N133', file: 'src/units.mjs', anchor: 'endpoints[k] = toEndpoint(endpoints[k], { exact })', repl: 'endpoints[k] = toEndpoint(endpoints[k])', desc: '存檔不理會endpointExact' },
     { id: 'N134', file: 'src/units.mjs', anchor: 'toEndpoint(ctx.endpoint, { exact })', repl: 'toEndpoint(ctx.endpoint)', desc: '下載不理會endpointExact' },
-    { id: 'N135', file: 'src/units.mjs', anchor: 'chkPath(v, name, { nonBlank: true, winName }) : \'\')', repl: 'chkPath(v, name, { winName }) : \'\')', desc: '存檔與讀取之資料根目錄收純空白段' },
-    { id: 'N136', file: 'src/opts.mjs', anchor: 'rd.strictPath(\'fdData\', FD_DATA, { nonBlank: true, winName: true })', repl: 'rd.strictPath(\'fdData\', FD_DATA, { winName: true })', desc: '寫入入口之資料根目錄收純空白段' },
+    { id: 'N135', file: 'src/units.mjs', anchor: 'chkPath(v, name, { nonBlank: true, winName, wellFormed: winName }) : \'\')', repl: 'chkPath(v, name, { winName, wellFormed: winName }) : \'\')', desc: '存檔與讀取之資料根目錄收純空白段' },
+    { id: 'N136', file: 'src/opts.mjs', anchor: 'rd.strictPath(\'fdData\', FD_DATA, { nonBlank: true, winName: true, wellFormed: true })', repl: 'rd.strictPath(\'fdData\', FD_DATA, { winName: true, wellFormed: true })', desc: '寫入入口之資料根目錄收純空白段' },
     { id: 'N137', file: 'src/opts.mjs', anchor: 'chkPath(x, \'opt.fdData\', { nonBlank: true }) === \'\'', repl: 'chkPath(x, \'opt.fdData\') === \'\'', desc: '讀取入口之資料根目錄收純空白段' },
     { id: 'N138', file: 'src/units.mjs', anchor: 'if (!unsent || !run.unsentKeys.has(r.key)) {', repl: 'if (true) {', desc: '冷卻中而未送出者每次皆印' },
     { id: 'N139', file: 'src/units.mjs', anchor: 'if (!unsent || !run.unsentKeys.has(r.key)) {', repl: 'if (!unsent) {', desc: '冷卻中而未送出者不印' },
@@ -219,9 +219,9 @@ let MUTATIONS = [
     /* eslint-enable no-template-curly-in-string */
     { id: 'D12', file: 'src/retryAfter.mjs', anchor: 'if (ss > 60) {', repl: 'if (ss > 60 || y >= 9999) {', desc: '第846項: 年份上界9999被拒' },
     /* eslint-disable no-template-curly-in-string */
-    { id: 'N142', file: 'src/opts.mjs', anchor: '{ nonBlank: true, winName: true }', repl: '{ nonBlank: true }', desc: 'SRC-PATH-1: 寫入入口收Windows保留名(限Windows可判別)' },
-    { id: 'N143', file: 'src/units.mjs', anchor: 'chkRoot(s.root, \'settings.root\', true)', repl: 'chkRoot(s.root, \'settings.root\', false)', desc: 'SRC-PATH-1: 存檔之資料根目錄收Windows保留名(限Windows可判別)' },
-    { id: 'N144', file: 'src/units.mjs', anchor: 'chkRoot(ctx.root, \'ctx.root\', false)', repl: 'chkRoot(ctx.root, \'ctx.root\', true)', desc: 'SRC-PATH-1: 只供讀取之路徑亦拒(限Windows可判別)' },
+    { id: 'N142', file: 'src/opts.mjs', anchor: '{ nonBlank: true, winName: true, wellFormed: true }', repl: '{ nonBlank: true, wellFormed: true }', desc: 'SRC-PATH-1: 寫入入口收Windows保留名(限Windows可判別)' },
+    { id: 'N143', file: 'src/units.mjs', anchor: 'chkRoot(s.root, nmRoot, true)', repl: 'chkRoot(s.root, nmRoot, false)', desc: 'SRC-PATH-1: 存檔之資料根目錄收Windows保留名(限Windows可判別)' },
+    { id: 'N144', file: 'src/units.mjs', anchor: 'chkRoot(ctx.root, rootNameOf(ctx.rootName, \'ctx.root\'), false)', repl: 'chkRoot(ctx.root, rootNameOf(ctx.rootName, \'ctx.root\'), true)', desc: 'SRC-PATH-1: 只供讀取之路徑亦拒(限Windows可判別)' },
     { id: 'N145', file: 'src/units.mjs', anchor: 'if (chkPath(files.fpBody, \'unit\', { winName: true }) !== \'\') {', repl: 'if (false) {', desc: 'SRC-PATH-1: 分桶為保留名者先下載才失敗(限Windows可判別)' },
     { id: 'N146', file: 'src/opts.mjs', anchor: 'let msg = chkPath(name, \'name\', { segment: true, nonBlank: true })', repl: 'let msg = chkPath(name, \'name\', { segment: true })', desc: 'SRC-OPT-6: checkName收全形空白' },
     { id: 'N147', file: 'src/units.mjs', anchor: 'ks = await adapter.keysOf(parsed)', repl: 'ks = adapter.keysOf(parsed)', desc: 'SRC-CB-1: 不等待keysOf' },
@@ -264,6 +264,14 @@ let MUTATIONS = [
     { id: 'N184', file: 'src/units.mjs', anchor: ' && !Object.values(rs).includes(UNREADABLE) &&', repl: ' &&', desc: 'SRC-OPT-9: 執行參數內讀取拋錯之鍵被當成其值' },
     { id: 'N185', file: 'src/units.mjs', anchor: ' || ctx.codes === UNREADABLE) {', repl: ') {', desc: 'SRC-OPT-9: 讀取之codes讀取拋錯者被當成其值' },
     { id: 'N186', file: 'src/sync.mjs', anchor: '                    callStop(cb) //已停止後才登記者立即呼叫', repl: '                    dropThenable(cb())', desc: 'SRC-SYNC-1: 停止後才登記之回呼同步拋錯使該輪失敗' },
+    { id: 'N187', file: 'src/opts.mjs', anchor: ', winName: true, wellFormed: true })', repl: ', winName: true })', desc: 'SRC-PATH-1: 寫入入口收含孤立代理碼元之路徑(建立資料夾之函數拒收)' },
+    { id: 'N188', file: 'src/request.mjs', anchor: 'pm2resolve(() => res.body?.cancel())()', repl: 'await pm2resolve(() => res.body?.cancel())()', desc: 'SRC-REQ-6: 等待轉址本體之取消完成(取消未完成即停住)' },
+    { id: 'N189', file: 'src/request.mjs', anchor: 'pm2resolve(() => res.body?.cancel())()', repl: 'res.body?.cancel()', desc: 'SRC-REQ-6: 轉址本體之取消失敗成為未處理之拒絕或使請求失敗' },
+    { id: 'N190', file: 'src/request.mjs', anchor: '                    pm2resolve(() => res.body?.cancel())()', repl: '                    ', desc: 'SRC-REQ-6: 不取消轉址之本體' },
+    { id: 'N191', file: 'src/units.mjs', anchor: 'rootNameOf(s.rootName, \'settings.root\')', repl: '\'settings.root\'', desc: 'SRC-UNIT-12: 存檔不採呼叫端所給之資料根目錄名稱' },
+    { id: 'N192', file: 'src/units.mjs', anchor: 'rootNameOf(ctx.rootName, \'ctx.root\')', repl: '\'ctx.root\'', desc: 'SRC-UNIT-12: 讀取不採呼叫端所給之資料根目錄名稱' },
+    { id: 'N193', file: 'src/units.mjs', anchor: '(typeof v === \'string\' && RE_ROOT_NAME.test(v) ? v : def)', repl: '(typeof v === \'string\' ? v : def)', desc: 'SRC-UNIT-12: 不檢測資料根目錄名稱之樣式' },
+    { id: 'N194', file: 'src/units.mjs', anchor: '`invalid ${nmRoot}: must be an absolute path`', repl: '\'invalid settings.root: must be an absolute path\'', desc: 'SRC-UNIT-12: 不是絕對路徑之訊息不採呼叫端所給之名稱' },
     /* eslint-enable no-template-curly-in-string */
 ]
 

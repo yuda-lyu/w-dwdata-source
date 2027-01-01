@@ -2,6 +2,7 @@ import assert from 'assert/strict'
 import fs from 'fs'
 import path from 'path'
 import zlib from 'zlib'
+import fsCreateFolderCore from 'wsemi/src/fsCreateFolderCore.mjs'
 import { runSave, runDownload, runRead, readRun, readerOf, readFdWrite, readFdRead, checkName, rejectOpt, rejectProxy, readEndpoint, readEndpoints, readRefetch, createRequester, createSync, defineAdapter, fixedOffsetClock, SAVE_KEYS, RUN_KEYS } from '../src/WDwdataSource.mjs'
 import { HOOKS } from '../src/adapter.mjs'
 import { unitFiles, readUnit, makeHead, writeUnit } from '../src/unitStore.mjs'
@@ -94,6 +95,47 @@ describe('api-inputs', function() {
             assert.equal(readFdWrite(rdOf({ fdData: null })), './data')
             assert.equal(msgOf(() => readFdWrite(rdOf(withThrow({}, 'fdData')))), 'invalid opt.fdData: must be a non-empty string')
             assert.equal(msgOf(() => readFdWrite(rdOf({ fdData: '\u3000' }))), 'invalid opt.fdData: must be a non-blank string')
+        })
+
+        it('readFdWrite: 收拒與wsemi建立資料夾之函數逐一相同(名稱表; 該函數之fs為只記錄之替身而不寫入), 不多拒亦不少拒', function() {
+            //規格: SRC-PATH-1(fdData之值為資料夾, 其下必再建資料夾: 最末段亦依上層之規則, 建不出者於入口拒絕)
+            let made = new Set()
+            let absent = () => {
+                throw Object.assign(new Error('absent'), { code: 'ENOENT' })
+            }
+            let stat = (p) => (made.has(p) ? { isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false } : absent())
+            let fsRec = {
+                existsSync: (p) => made.has(p),
+                mkdirSync: (p) => {
+                    made.add(p)
+                },
+                statSync: stat,
+                lstatSync: stat
+            }
+            let canCreate = (v) => {
+                made.clear()
+                let r = fsCreateFolderCore(v, { fs: fsRec, path })
+                return !(r && r.error) && made.size > 0
+            }
+            let same = { //各名稱與兩者應有之收拒(WIN者只於Windows拒收)
+                ok: ['./a', './con.txt', './nul.tar.gz', './com10', './ a', './.a', './a b', './a\u3000', './a\u007fb', './資料', './\ud83d\ude00', '../a', './a/../b', './con/../a', './a<b/../c', './a/', './a//b', '/a'],
+                win: ['./a<b', './a>b', './a:b', './a"b', './a|b', './a?b', './a*b', './a\u0001b', './a\tb', './x/a<b', './a<b/c', './a</', './資料<', './x:y', './con', './CON', './com1', './nul', './a.', './a ', './a..', './...', './a./b', './con:x', './a/../con'],
+                all: ['./a\ud800b', './\udc00', './a\ud800b/c', './a\u0000b', ''],
+            }
+            let n = 0
+            for (let [kind, list] of Object.entries(same)) {
+                for (let v of list) {
+                    let want = kind === 'ok' || (kind === 'win' && !WIN)
+                    let msg = msgOf(() => readFdWrite(rdOf({ fdData: v })))
+                    assert.equal(msg === null, want, `入口 ${JSON.stringify(v)}`)
+                    assert.equal(canCreate(v), want, `建立類函數 ${JSON.stringify(v)}`)
+                    assert.ok(want || msg.startsWith('invalid opt.fdData: must '), JSON.stringify(v))
+                    n++
+                }
+            }
+            assert.equal(n, 48)
+            assert.equal(msgOf(() => readFdWrite(rdOf({ fdData: './a<b' }))), WIN ? 'invalid opt.fdData: must not contain a name with control characters or <>:"|?*' : null)
+            assert.equal(msgOf(() => readFdWrite(rdOf({ fdData: './a\ud800b' }))), 'invalid opt.fdData: must not contain a lone surrogate')
         })
 
         it('checkName: 純空白(含全形空白)者拒絕; 前後帶全形空白而非純空白者照收', function() {

@@ -3,7 +3,7 @@ import fs from 'fs'
 import * as api from '../src/WDwdataSource.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 SRC-API-1(公開面只匯出設計報告§7.4所列〔另增RUN_KEYS、SAVE_KEYS、showId, 理由見帳本〕; 測試輔助不由入口匯出而在test/tools/; X20)、SRC-API-2(不含任何特定來源之邏輯)
+//規格: sgud/rule/rulebook_contract.md 之 SRC-API-1(公開面只匯出設計報告§7.4所列〔另增RUN_KEYS、SAVE_KEYS、showId, 理由見帳本〕; 測試輔助不由入口匯出而在test/tools/; X20)、SRC-API-2(不含任何特定來源之邏輯)
 
 
 let EXPECTED = [

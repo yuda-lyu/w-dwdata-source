@@ -5,7 +5,7 @@ import { resetGates } from './tools/resetGates.mjs'
 import { createFakeTimers, waitUntil } from './tools/fakeTimers.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 SRC-REQ-4(以鍵節制: 同鍵任兩次送出之間隔取前後兩者之較大者、起始到起始; 在途上限; 冷卻記於節制器, 行程內跨輪有效、到期解除; 不同時基之狀態不混用; 設計報告X16)
+//規格: sgud/rule/rulebook_request.md 之 SRC-REQ-4(以鍵節制: 同鍵任兩次送出之間隔取前後兩者之較大者、起始到起始; 在途上限; 冷卻記於節制器, 行程內跨輪有效、到期解除; 不同時基之狀態不混用; 設計報告X16)
 //計時一律以假時鐘與等待事件(onWait)同步, 不以固定等待(dspec〈計時器〉P1、P5)
 
 

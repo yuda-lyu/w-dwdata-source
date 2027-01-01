@@ -6,7 +6,7 @@ import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
 import { unitFiles, readUnit, makeHead, writeUnit, sha256Of } from '../src/unitStore.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 SRC-STORE-1(單位檔: 本體gzip＋表頭; 表頭v2帶fmt、endpoint、size、sha256; 先本體後表頭皆原子寫入)、SRC-STORE-2(讀取核對表頭之來源、報表、單位、fmt、endpoint與本體之大小、SHA-256; 不符即壞檔; 設計報告X3、X13)
+//規格: sgud/rule/rulebook_contract.md 之 SRC-STORE-1(單位檔: 本體gzip＋表頭; 表頭v2帶fmt、endpoint、size、sha256; 先本體後表頭皆原子寫入)、SRC-STORE-2(讀取核對表頭之來源、報表、單位、fmt、endpoint與本體之大小、SHA-256; 不符即壞檔; 設計報告X3、X13)
 
 
 let fd = path.resolve('./test/_tmp/unit-unitStore')

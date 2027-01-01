@@ -5,7 +5,7 @@ import { stopAtSyncDone } from './tools/syncStop.mjs'
 import { checkSchedule } from './tools/syncSchedule.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 SRC-SYNC-1(run先排下一輪再立即執行一輪; 未結束之輪到點略過〔syncSkip〕; 失敗只印固定詞彙; stop後不再呼叫觀察回調、onStop回呼使進行中之輪立即停止等待; 計時器經注入之timers〔X15〕)
+//規格: sgud/rule/rulebook_request.md 之 SRC-SYNC-1(run先排下一輪再立即執行一輪; 未結束之輪到點略過〔syncSkip〕; 失敗只印固定詞彙; stop後不再呼叫觀察回調、onStop回呼使進行中之輪立即停止等待; 計時器經注入之timers〔X15〕)
 //以假時鐘推進與事件同步(取代底稿之30毫秒否定窗; 設計報告§7.6、R28)
 
 

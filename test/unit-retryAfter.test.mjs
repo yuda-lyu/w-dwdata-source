@@ -2,7 +2,7 @@ import assert from 'assert'
 import { parseRetryAfter } from '../src/WDwdataSource.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 SRC-REQ-3(Retry-After: 非負整數秒或HTTP日期三格式〔IMF-fixdate、rfc850-date、asctime-date; RFC 9110 §5.6.7〕; 多值取最長; 過去為0; 不合之項略過; 全無有效為null; 設計報告X14與§2.3之13個輸入)
+//規格: sgud/rule/rulebook_request.md 之 SRC-REQ-3(Retry-After: 非負整數秒或HTTP日期三格式〔IMF-fixdate、rfc850-date、asctime-date; RFC 9110 §5.6.7〕; 多值取最長; 過去為0; 不合之項略過; 全無有效為null; 設計報告X14與§2.3之13個輸入)
 
 
 let NOW = Date.parse('2026-06-01T00:00:00Z')

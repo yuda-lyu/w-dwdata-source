@@ -5,7 +5,7 @@ import {
 } from '../src/WDwdataSource.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 SRC-OPT-1~SRC-OPT-8(dspec〈輸入參數之檢測機制〉: K2一般參數無效即拒、K3執行參數無效改用預設、K4整數收數字字串、V4有嚴格鍵者拒非一般物件之opt、V11快照、V19訊息格式、V20不帶值、§11第655行opt.proxy給了即拒〔是否連網〕、第656行資料口徑、第660行寫入目標)
+//規格: sgud/rule/rulebook_contract.md 之 SRC-OPT-1~SRC-OPT-8(dspec〈輸入參數之檢測機制〉: K2一般參數無效即拒、K3執行參數無效改用預設、K4整數收數字字串、V4有嚴格鍵者拒非一般物件之opt、V11快照、V19訊息格式、V20不帶值、§11第655行opt.proxy給了即拒〔是否連網〕、第656行資料口徑、第660行寫入目標)
 
 
 let KEYS = [...SAVE_KEYS, ...RUN_KEYS, 'timeSyncInterval']

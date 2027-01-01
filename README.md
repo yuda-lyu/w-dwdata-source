@@ -38,7 +38,7 @@ w-dwdata家族來源型套件之共用底層(請求、節制、存檔、補抓�
 | toEndpoint | v, [settings], [settings.exact] | 將網址轉為使用之值：須為字串、以http://或https://接主機起首、不含空白、控制字元、反斜線、'?'、'#'、不含帳密且可解析；使用之值取自解析結果(來源加路徑，路徑補結尾之'/')，使檢查之值即使用之值。不合者回傳null。 |
 | readEndpoint | rd, def, [settings], [settings.exact] | 讀取單一來源之opt.endpoint(下載來源，嚴格鍵)：未給用def；給了而非合格之網址(見toEndpoint)或讀取拋錯即拋'invalid opt.endpoint: must be an http or https URL without credentials, query, fragment or spaces'。 |
 | readEndpoints | rd, defaults, [settings], [settings.exact] | 讀取多來源之opt.endpoint(下載來源，嚴格鍵)：未給時各來源用其預設；給了須為一般物件，其鍵須為已知之來源代號，各值須為合格之網址(資料屬性；存取器不讀)；不合或讀取拋錯即拋'invalid opt.endpoint: must be an object whose keys are among ... and whose values are http or https URLs ...'(只列允許之來源代號，不帶輸入值)。 |
-| readFdWrite | rd | 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL；於Windows另含任一段為保留名〔如con、nul〕或以點、空白結尾者)或讀取拋錯即拋，不改用預設。 |
+| readFdWrite | rd | 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效或讀取拋錯即拋，不改用預設。無效者：非字串、空字串、純空白、含純空白之路徑段、含NUL、含孤立之代理碼元；於Windows另含任一段(含最末段)為保留名〔如con、nul；帶副檔名者照收〕、以點或空白結尾、含控制字元或&lt;>:"\|?*者。收拒與wsemi建立資料夾之函數相同：fdData之值為資料夾，其下必再建資料夾，建不出者於入口即拒。 |
 | readFdRead | rd | 讀取讀取函數之opt.fdData(只供讀取之來源資料夾；dspec §11第660行末句依K3；不檢測Windows保留名與結尾之點、空白)：未給或給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL、讀取拋錯)改用'./data'，opt.debug為true時警告。 |
 | readDay | rd, key | 讀取決定資料範圍之日期(嚴格鍵)：未給為null；給了而非有效之'YYYY-MM-DD'或讀取拋錯即拋'invalid opt.&lt;key>: must be a date string YYYY-MM-DD'。 |
 | readDayRange | rd | 讀取opt.dayStart與opt.dayEnd(嚴格鍵；起迄之先後亦檢，原則4)：迄日早於起日即拋'invalid opt.dayEnd: must be a date string YYYY-MM-DD not earlier than opt.dayStart'。 |
@@ -153,7 +153,8 @@ test()
 - **觀察各輪之存檔與下載**:於 `createSync` 之 `runRound(signal)` 內把 `signal` 傳給 `runSave`、`runDownload` 者,觀察回調以 `signal.onTrace` 為準(停止後不再呼叫),不用執行參數之 `onTrace`;故 `opt.onTrace` 須一併給 `createSync` 之 `onTrace`(寫法見下方範例之 `syncDemo`),未給者收不到事件.
 - **定時同步之重新起動**(`createSync`;任何時刻至多一輪):於 `syncDone` 事件之回調內呼叫 `run()` 者立即執行新一輪(該輪成功或失敗皆然);`stop()` 之後、舊輪尚未結束時再 `run()` 者,舊輪結束後立即執行新一輪(不等整個間隔;其間多次 `run()` 只執行一次,又 `stop()` 者不執行);未曾 `stop()` 而於進行中呼叫 `run()` 者只重新起算間隔並送 `syncSkip`.
 - **設定於呼叫時取快照**:`runSave` 之 `groups`、`settings` 與 `runDownload`、`runRead` 之 `ctx`(含其內之 `endpoints`、`run`、`datasets`、`refetchDays`、`codes`)於呼叫時取值,其後改動不影響本次;網址同 `readEndpoint` 之規則,可不先正規化.設定不合即 reject,訊息指明不合之鍵(如 `invalid settings.to: must be a date string YYYY-MM-DD or null`);以存取器提供而讀取拋錯之鍵亦然,不外露原錯誤.資料根目錄(`root`)為純空白或含純空白之路徑段者亦拒絕(`invalid settings.root: must be a non-blank string`、`invalid settings.root: must not contain a blank path segment`).
-- **寫入目標之路徑(Windows)**:`opt.fdData`(`readFdWrite`)、`runSave` 之 `settings.root` 含 Windows 保留名(`con`、`nul`、`com1` 等)或以點、空白結尾之段者,於建夾與連網之前拒絕(`… must not contain a name that is reserved on Windows or ends with a dot or space`);`bucketOf` 回傳此類名稱者,該單位記 `failed`(`kind: 'invalidUnit'`),先於取得該單位與寫檔(分桶須待 `listUnits` 列出單位後才得知,`listUnits` 本身所送之請求在其前).其他平台不檢;只供讀取之路徑(`readFdRead`、`runRead` 之 `ctx.root`)不檢.
+- **寫入目標之路徑(Windows)**:`opt.fdData`(`readFdWrite`)、`runSave` 之 `settings.root` 含 Windows 保留名(`con`、`nul`、`com1` 等;帶副檔名者照收)、以點或空白結尾、含控制字元或 `<>:"|?*` 之段(含最末段)者,於建夾與連網之前拒絕(`… must not contain a name that is reserved on Windows or ends with a dot or space`、`… must not contain a name with control characters or <>:"|?*`,非最末段者為 `a parent folder name`);`bucketOf` 回傳此類名稱者,該單位記 `failed`(`kind: 'invalidUnit'`),先於取得該單位與寫檔(分桶須待 `listUnits` 列出單位後才得知,`listUnits` 本身所送之請求在其前).其他平台不檢;只供讀取之路徑(`readFdRead`、`runRead` 之 `ctx.root`)不檢.寫入者(`opt.fdData`、`settings.root`)另於各平台拒絕孤立之代理碼元(`… must not contain a lone surrogate`).
+- **資料根目錄之訊息所用之名稱**:`runSave`、`runRead` 對 `root` 之檢測以本層之名稱回報(`invalid settings.root: …`、`invalid ctx.root: …`),而使用端沒有此參數.入口須先以自己之參數名檢測(寫入者用 `readFdWrite`,讀取之位置參數用 wsemi 之 `chkPath`),或於 `settings`、`ctx` 給 `rootName`(如 `'opt.fdData'`、`'fdData'`),訊息即為 `invalid opt.fdData: …`.`rootName` 須為參數名之樣式(英文字母、`_`、`$` 起首,可含數字、`.`、`[`、`]`,至多 64 字元);未給或無效者視為未給.`runRead` 之 `root` 不是絕對路徑者,仍為整個 `ctx` 之訊息.
 - **網址照所給使用**:`readEndpoint`、`readEndpoints`、`toEndpoint` 與 `runSave`、`runDownload` 預設一律補結尾之 `/`.網址本身即為整個請求位址、其後只接查詢字串之來源,以 `readEndpoint(rd, def, { exact: true })` 讀取,並於 `runSave` 之 `settings` 與 `runDownload` 之 `ctx` 給 `endpointExact: true`(適用於該次之全部來源):有無結尾之 `/` 皆照使用端所給.兩處須一致,只給前者則於後者補上.
 - **互斥**:同一行程內對同一報表資料夾之存檔依序執行;以不同寫法(Windows 之大小寫、結尾分隔、`..`、目錄連結)指向同一資料夾者視為同一個.不同行程之間不互斥.
 - **選填者為 `null` 視為未給**(用預設):`createRequester`、`createSync` 之設定、`timers` 與選填之鉤子皆然;`null` 另有意義者(`maxBodyBytes` 為不限、`userAgent` 為不送)照其意義.
@@ -244,7 +245,7 @@ let syncDemo = (name, opt) => {
 
 ## 測試輔助(`test/tools/`,隨包發布)
 
-`fakeTimers.mjs`(假時鐘與以事件推進之 `traceAdvance`)、`fakeServer.mjs`(本機假伺服器,`listen(0)`)、`netGuard.mjs`(擋非本機之連線)、`resetGates.mjs`(重設節制狀態)、`adapterContract.mjs`(鉤子之契約檢查:以 codes 為 null 之 parsed 驗 keysOf,非空本體得空鍵者不合)、`syncStop.mjs`(`stopAtSyncDone(n)`:於第 n 個 `syncDone` 之觀察回調內同步停止同步任務)、`syncSchedule.mjs`(`checkSchedule(createSync, seed)`:以隨機之 `run`、`stop`、回調內之 `run`/`stop` 與輪之快慢成敗檢查同步任務)、`toyAdapters.mjs`(契約測試之玩具來源:日單位 replace、一請求全史分月 merge、相鄰缺年分頁 merge 含計數核對之範例);開發用:`mutate.mjs` 與 `mutations.mjs`(變異驗證之跑器與清單,`node test/tools/mutate.mjs --out ./tmp/<案名>`).
+`fakeTimers.mjs`(假時鐘與以事件推進之 `traceAdvance`)、`fakeServer.mjs`(本機假伺服器,`listen(0)`)、`netGuard.mjs`(擋非本機之連線)、`resetGates.mjs`(重設節制狀態)、`adapterContract.mjs`(鉤子之契約檢查:以 codes 為 null 之 parsed 驗 keysOf,非空本體得空鍵者不合)、`syncStop.mjs`(`stopAtSyncDone(n)`:於第 n 個 `syncDone` 之觀察回調內同步停止同步任務)、`syncSchedule.mjs`(`checkSchedule(createSync, seed)`:以隨機之 `run`、`stop`、回調內之 `run`/`stop` 與輪之快慢成敗檢查同步任務)、`toyAdapters.mjs`(契約測試之玩具來源:日單位 replace、一請求全史分月 merge、相鄰缺年分頁 merge 含計數核對之範例);開發用:`mutate.mjs` 與 `mutations.mjs`(變異驗證之跑器與清單,`node test/tools/mutate.mjs --out ./tmp/<案名>`;植入後不能解析者判為 `SYNTAX`,屬失敗而不計入殺死;加 `--check` 只核對全部錨點與語法,不跑測試).
 
 ## Test
 
@@ -261,17 +262,25 @@ npm test
 | `unit-unitStore` | 9 | 單位檔之雜湊、端點、配對、無法讀取、只有本體 |
 | `unit-sync` | 16 | 定時同步(假時鐘、stopAtSyncDone、一輪開始前停止、回調內重新起動、停止後再起動、隨機排程) |
 | `unit-exports` | 3 | 公開面、不含特定來源 |
+| `unit-mutate` | 3 | 變異跑器之判定:錨點不符、植入後不能解析、殺死、存活、案數為 0;判定後還原原檔 |
 | `api-callbacks` | 46 | 使用端之回呼給成 `async`:可等待者與同步者之結果、事件與請求之次序相同,須同步者拒絕而不送出,回傳不影響結果者不成為未處理之拒絕 |
-| `api-inputs` | 21 | 寫入目標之路徑(Windows 保留名與以點、空白結尾之段)、設定之讀取(讀取拋錯、存取器、上下界)、表頭之讀取(檔首之 BOM、占用與毀損之分別)、帶帳密之網址、固定時差之時鐘 |
-| `api-request` | 27 | 請求端(本機假伺服器):分類、重試、停抓、請求之形狀與快照、紀錄輸出之拋錯、標頭名不分大小寫、回調內停止、不重試不停抓之回應 |
+| `api-inputs` | 22 | 寫入目標之路徑(Windows 保留名與以點、空白結尾之段;各種名稱之收拒與 wsemi 建立資料夾之函數相同)、設定之讀取(讀取拋錯、存取器、上下界)、表頭之讀取(檔首之 BOM、占用與毀損之分別)、帶帳密之網址、固定時差之時鐘 |
+| `api-request` | 28 | 請求端(本機假伺服器):分類、重試、停抓、轉址(含取消原本體失敗或遲未完成者)、請求之形狀與快照、紀錄輸出之拋錯、標頭名不分大小寫、回調內停止、不重試不停抓之回應 |
 | `api-units` | 32 | 單位迴圈與提交(三種玩具來源) |
 | `api-unitsAdopter` | 33 | 採用端回饋之修正:冷卻跨呼叫、壞檔不覆寫、isOpen之stored與表頭更新、env.stored、輔助請求之標籤與共用、計數核對、failed之request;下載與讀取之分類與存檔一致;已存資料之單位而本輪回空之回報、以連結保存之單位之讀取 |
 | `api-unitsRepair` | 12 | 已存之檔不合格而來源回無資料、已存資料而資料集無列之單位回空、補回表頭而有舊鍵缺席、`first` 與 `last`、未送出之紀錄、讀取之範圍 |
-| `api-unitsSettings` | 18 | `runSave`、`runDownload`、`runRead` 之設定:呼叫時之快照、網址正規化、陣列逐元素檢測、執行參數之界線值、訊息指明不合之鍵;下載時鉤子所見之環境與表頭;無分桶之報表不讀子資料夾;互斥之鍵與等候中停止;網址照所給;資料根目錄之純空白段 |
+| `api-unitsSettings` | 19 | `runSave`、`runDownload`、`runRead` 之設定:呼叫時之快照、網址正規化、陣列逐元素檢測、執行參數之界線值、訊息指明不合之鍵;下載時鉤子所見之環境與表頭;無分桶之報表不讀子資料夾;互斥之鍵與等候中停止;網址照所給;資料根目錄之純空白段與訊息所用之名稱 |
 
 刪除資料須使用者決定:新回應少鍵(`shrunk`)或舊鍵不在新回應(`notInResponse`)時,底層保留舊檔並每輪回報(status 為 `anomaly`);確認來源已合法刪除者,刪除該單位之 `.head.json` 與 `.body.gz` 後再存檔即以新回應為準.
 
 ## Breaking changes
+
+### 晚於 1.0.27 之版本
+
+- **寫入函數之 `opt.fdData` 之最末段亦依 Windows 之名稱規則檢測**(`readFdWrite`;只限 Windows):改前,最末段含控制字元或 `<>:"|?*`(如 `'./a<b'`)者由 `runSave` 拒絕,訊息為 `invalid settings.root: …`,同步任務則建立成功而每輪失敗;改後於入口即拋 `invalid opt.fdData: must not contain a name with control characters or <>:"|?*`.怎麼改:改用其他資料夾名;比對訊息字串者改用新字串.
+- **寫入目標拒絕孤立之代理碼元**(`readFdWrite` 之 `opt.fdData`、`runSave` 之 `settings.root`;各平台):改前,入口照收,取得資料後才以 `kind: 'saveError'` 失敗;改後於建夾與連網之前,前者拋 `invalid opt.fdData: must not contain a lone surrogate`,後者 reject `invalid settings.root: …`(給了 `rootName` 者為該名稱).怎麼改:給完整之 Unicode 字串;以 `saveError` 判斷此情形者改為接住錯誤.
+
+下列為新增或修正,既有之呼叫不須改動:`runSave` 之 `settings` 與 `runRead` 之 `ctx` 可給 `rootName`(見〈資料根目錄之訊息所用之名稱〉);跟隨同源轉址時,不再等待原回應之本體取消完成(改前,取消遲未完成者使該請求與同鍵其後之請求一直等待,逾時亦解不開);`test/tools/mutate.mjs` 對植入後不能解析之檔改判 `SYNTAX`(改前誤計為殺死),以其判定統計殺死數者,該類項目須改正錨點.
 
 ### 晚於 1.0.26 之版本
 

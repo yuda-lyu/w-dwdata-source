@@ -969,7 +969,7 @@ console.log(realTimers.mono() - t0 >= 9)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line280">line 280</a>
+        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line271">line 271</a>
     </li></ul></dd>
     
 
@@ -1158,7 +1158,7 @@ console.log(realTimers.mono() - t0 >= 9)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line404">line 404</a>
+        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line395">line 395</a>
     </li></ul></dd>
     
 
@@ -3137,7 +3137,7 @@ console.log(new Date(c.midnightOf('2026-12-02')).toISOString())
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line302">line 302</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line310">line 310</a>
     </li></ul></dd>
     
 
@@ -3552,7 +3552,7 @@ console.log(new Date(c.midnightOf('2026-12-02')).toISOString())
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line150">line 150</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line158">line 158</a>
     </li></ul></dd>
     
 
@@ -5098,7 +5098,7 @@ console.log(parseRetryAfter('-5'))
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL；於Windows另含任一段為保留名〔如con、nul〕或以點、空白結尾者)或讀取拋錯即拋，不改用預設。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效或讀取拋錯即拋，不改用預設。無效者：非字串、空字串、純空白、含純空白之路徑段、含NUL、含孤立之代理碼元；於Windows另含任一段(含最末段)為保留名〔如con、nul；帶副檔名者照收〕、以點或空白結尾、含控制字元或&lt;&gt;:&quot;|?*者。收拒與wsemi建立資料夾之函數相同：fdData之值為資料夾，其下必再建資料夾，建不出者於入口即拒。</p></li></ul></dd>
     
 
     
@@ -6292,7 +6292,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line197">line 197</a>
+        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line193">line 193</a>
     </li></ul></dd>
     
 
@@ -6741,7 +6741,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1094">line 1094</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1103">line 1103</a>
     </li></ul></dd>
     
 
@@ -6991,7 +6991,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line229">line 229</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line237">line 237</a>
     </li></ul></dd>
     
 
@@ -7324,7 +7324,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1178">line 1178</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line1187">line 1187</a>
     </li></ul></dd>
     
 
@@ -7437,7 +7437,7 @@ console.log(parseRetryAfter('-5'))
 
             
 
-            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑；純空白或含純空白段者拒絕), from, to(日期或null), dataset, codes(交checkStored，null為全部) }</p></td>
+            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑；純空白、含純空白段或含NUL者拒絕), rootName(選用，字串；root之上述檢測之訊息所用之參數名，如'fdData'，未給或無效〔同runSave之settings.rootName〕者為'ctx.root'；入口須先以自己之參數名檢測，或給此名稱，否則使用端收到之訊息為其沒有之參數；root不是絕對路徑者仍為整個ctx之訊息), from, to(日期或null), dataset, codes(交checkStored，null為全部) }</p></td>
         </tr>
 
     
@@ -7508,7 +7508,7 @@ console.log(parseRetryAfter('-5'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line957">line 957</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line965">line 965</a>
     </li></ul></dd>
     
 
@@ -7658,7 +7658,7 @@ console.log(res.status, res.nSaved)</code></pre>
                 </td>
             
 
-            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線，須與readEndpoint之settings.exact一致), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }</p></td>
+            <td class="description last"><p>{ root(資料名稱之資料夾之絕對路徑，即<fdData>/<name>), rootName(選用，字串；root之檢測訊息所用之參數名，如'opt.fdData'，未給或無效〔須為英文字母、_、$起首之參數名，可含數字、.、[、]，至多64字元〕者為'settings.root'；入口須先以自己之參數名檢測〔如readFdWrite〕，或給此名稱，否則使用端收到之訊息為其沒有之參數), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線，須與readEndpoint之settings.exact一致), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }</p></td>
         </tr>
 
     
@@ -7767,7 +7767,7 @@ console.log(res.status, res.nSaved)</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line416">line 416</a>
+        <a href="units.mjs.html">units.mjs</a>, <a href="units.mjs.html#line424">line 424</a>
     </li></ul></dd>
     
 
@@ -8313,7 +8313,7 @@ console.log(res.status, res.nSaved)</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line75">line 75</a>
+        <a href="request.mjs.html">request.mjs</a>, <a href="request.mjs.html#line76">line 76</a>
     </li></ul></dd>
     
 
@@ -9821,7 +9821,7 @@ settings.exact為true者不補結尾之'/'，有無皆照所給(供網址本身�
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 31 2026 03:17:14 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Jan 01 2027 10:30:23 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

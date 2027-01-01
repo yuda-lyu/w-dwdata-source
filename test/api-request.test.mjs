@@ -7,7 +7,7 @@ import { createFakeTimers, traceAdvance, waitUntil, realSetTimeout } from './too
 import * as netGuard from './tools/netGuard.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 SRC-REQ-1(請求端工廠: 設定不合即同步拋)、SRC-REQ-2(分類: 來源之classifyStatus可見本體並帶停抓範圍, 先於通用之HTTP分類; X6)、SRC-REQ-3(重試與Retry-After)、SRC-REQ-4(以鍵節制與冷卻跨輪; X16)、SRC-REQ-5(本體上限於讀取中中止; X10)、SRC-REQ-6(轉址政策; X17)、SRC-REQ-7(時鐘按實例注入, stop於送出前與重試等待中生效; X15)
+//規格: sgud/rule/rulebook_request.md 之 SRC-REQ-1(請求端工廠: 設定不合即同步拋)、SRC-REQ-2(分類: 來源之classifyStatus可見本體並帶停抓範圍, 先於通用之HTTP分類; X6)、SRC-REQ-3(重試與Retry-After)、SRC-REQ-4(以鍵節制與冷卻跨輪; X16)、SRC-REQ-5(本體上限於讀取中中止; X10)、SRC-REQ-6(轉址政策; X17)、SRC-REQ-7(時鐘按實例注入, stop於送出前與重試等待中生效; X15)
 //本機假伺服器(listen(0)); netGuard擋非本機之連線; 計時以假時鐘與事件(wait、retry)推進
 
 
@@ -365,6 +365,68 @@ describe('api-request', function() {
         let r2 = await mk({ redirect: 'sameOrigin', retry: { retryTimes: 0, timeRetry: 0, timeRetryMax: 0 } }).rq.fetch({ method: 'GET', url: `${s1.base}loop` }, okClassify)
         assert.strictEqual(r2.kind, 'invalidResponse')
         assert.strictEqual(s1.reqs.length, 6)
+    })
+
+    it('轉址: 不讀之回應本體之取消不等待其完成: 取消永不完成、失敗、拋錯者, 請求之結果、重試與同鍵其後之請求皆照常, 不成為未處理之拒絕', async function() {
+        //規格: SRC-REQ-6(取消轉址之本體, 不等待)
+        let got = []
+        let h = (err) => got.push(err && err.message)
+        process.on('unhandledRejection', h)
+        let realFetch = globalThis.fetch
+        try {
+            let kinds = {
+                reject: () => Promise.reject(new Error('cancel')),
+                throw: () => {
+                    throw new Error('cancel sync')
+                },
+                never: () => new Promise(() => {}), //置於最後: 修正前者停住後佔用同鍵之在途名額
+            }
+            for (let [name, cancel] of Object.entries(kinds)) {
+                let n = 0
+                let nCancel = 0
+                routes1['/mv'] = () => ({ status: 302, headers: { location: '/mv2' }, body: 'moved' })
+                routes1['/mv2'] = () => {
+                    n++
+                    return n < 2 ? { status: 500 } : { body: { n } }
+                }
+                globalThis.fetch = async (u, init) => {
+                    let res = await realFetch(u, init)
+                    if (res.status === 302) {
+                        let orig = res.body.cancel.bind(res.body)
+                        Object.defineProperty(res.body, 'cancel', {
+                            value: () => {
+                                nCancel++
+                                orig().catch(() => {}) //實際之連線仍釋出
+                                return cancel()
+                            }
+                        })
+                    }
+                    return res
+                }
+                let { rq } = mk({ redirect: 'sameOrigin' })
+                let th = null
+                let cap = new Promise((resolve, reject) => {
+                    th = realSetTimeout(() => reject(new Error(`請求停住: ${name}`)), 5000) //防懸置上限(真實計時器)
+                })
+                try {
+                    let r = await Promise.race([rq.fetch({ url: `${s1.base}mv` }, okClassify), cap])
+                    assert.deepStrictEqual([r.kind, r.attempts, r.result], ['ok', 2, { n: 2 }], name)
+                    assert.strictEqual(nCancel, 2, `${name}: 每次轉址各取消一次`)
+                    let r2 = await Promise.race([rq.fetch({ url: `${s1.base}other` }, okClassify), cap])
+                    assert.strictEqual(r2.kind, 'ok', `${name}: 同鍵其後之請求照送`)
+                }
+                finally {
+                    clearTimeout(th)
+                }
+            }
+            await new Promise((resolve) => setImmediate(resolve))
+            await new Promise((resolve) => setImmediate(resolve))
+        }
+        finally {
+            globalThis.fetch = realFetch
+            process.off('unhandledRejection', h)
+        }
+        assert.deepStrictEqual(got, [])
     })
 
     it('本體未收完(連線中斷)者不交classifyStatus, 依通用之分類為network', async function() {

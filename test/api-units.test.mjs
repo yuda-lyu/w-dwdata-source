@@ -11,7 +11,7 @@ import { makeDailyAdapter, dailyRoute, makeMonthlyAdapter, monthlyRoute, makeYea
 import * as netGuard from './tools/netGuard.mjs'
 
 
-//規格: sgud/rule/rulebook.md 之 SRC-UNIT-1(單位迴圈: 列單位→判斷已存→取得→驗證→提交→記帳)、SRC-UNIT-2(中間單位缺、壞、寫一半、雜湊不符、端點不同即重取; G1、X13)、SRC-UNIT-3(空回應之五類; unconfirmed記號待重驗; G2)、SRC-UNIT-4(單位失敗續抓他單位; G3)、SRC-UNIT-5(停抓只停同鍵, 冷卻跨輪)、SRC-UNIT-6(依鍵提交: replace新鍵集須涵蓋舊鍵集、merge以穩定鍵合併且舊鍵保留; 不自動刪除舊鍵; G13、H1、X11)、SRC-UNIT-7(寫前驗新本體、位元組相同不寫; X12)、SRC-UNIT-8(obtain: 一請求多單位〔全史分月〕、相鄰缺年一請求、跨頁去重; X2)、SRC-UNIT-9(結果物件; X18)、SRC-UNIT-10(紀錄與事件不含資料名稱、路徑與網址; X19、V20)、SRC-UNIT-11(讀取與下載之範圍裁切)
+//規格: sgud/rule/rulebook_unit.md 之 SRC-UNIT-1(單位迴圈: 列單位→判斷已存→取得→驗證→提交→記帳)、SRC-UNIT-2(中間單位缺、壞、寫一半、雜湊不符、端點不同即重取; G1、X13)、SRC-UNIT-3(空回應之五類; unconfirmed記號待重驗; G2)、SRC-UNIT-4(單位失敗續抓他單位; G3)、SRC-UNIT-5(停抓只停同鍵, 冷卻跨輪)、SRC-UNIT-6(依鍵提交: replace新鍵集須涵蓋舊鍵集、merge以穩定鍵合併且舊鍵保留; 不自動刪除舊鍵; G13、H1、X11)、SRC-UNIT-7(寫前驗新本體、位元組相同不寫; X12)、SRC-UNIT-8(obtain: 一請求多單位〔全史分月〕、相鄰缺年一請求、跨頁去重; X2)、SRC-UNIT-9(結果物件; X18)、SRC-UNIT-10(紀錄與事件不含資料名稱、路徑與網址; X19、V20)、SRC-UNIT-11(讀取與下載之範圍裁切)
 //玩具來源為合成資料(test/tools/toyAdapters.mjs), 非任何真實來源; 兩個本機假伺服器為兩個節制鍵(listen(0), 埠不同即主機不同)
 
 

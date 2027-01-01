@@ -576,4 +576,57 @@ describe('api-unitsSettings', function() {
         assert.equal((await save(a, settingsOf('a b c'))).nSaved, 2, '段內含空白者照收')
     })
 
+    it('rootName: 資料根目錄之檢測訊息以呼叫端所給之名稱回報(存檔與讀取); 未給或無效之名稱視為未給, 訊息與未給者相同', async function() {
+        //規格: SRC-UNIT-12(rootName)
+        let envs = []
+        let a = adapterOf({}, envs)
+        let seg = `${fdRoot}${path.sep}named${path.sep}  ${path.sep}demo`
+        let SEG = 'must not contain a blank path segment'
+        let BLANK = 'must be a non-blank string'
+        let ABS = 'must be an absolute path'
+        let NUL = 'must not contain a NUL character'
+        let win = process.platform === 'win32' ? [[`${fdRoot}${path.sep}named${path.sep}con`, 'must not contain a name that is reserved on Windows or ends with a dot or space']] : []
+        let LONE = 'must not contain a lone surrogate' //孤立之代理碼元: 寫入必敗, 各平台皆於建夾與取得之前拒絕(SRC-PATH-1)
+        let forSave = [[seg, SEG], ['  ', BLANK], [`${fdRoot}\u0000x`, NUL], [`${fdRoot}${path.sep}a\ud800`, LONE], [`${fdRoot}${path.sep}\udc00${path.sep}demo`, LONE], ['rel', ABS], ['', ABS], [5, ABS], ...win]
+        let forRead = [[seg, SEG], ['  ', BLANK], [`${fdRoot}\u0000x`, NUL]]
+        let sv = (root, more) => messageOf(save(a, { ...settingsOf('x'), root, ...more }))
+        let rdCtx = { from: null, to: null, dataset: 'rows', codes: null }
+        let rd = (root, more) => messageOf(runRead(a, { ...rdCtx, root, ...more }))
+        for (let nm of ['opt.fdData', 'fdData', 'folders[0]', '_a', '$b', `a${'b'.repeat(63)}`]) {
+            for (let [root, tail] of forSave) {
+                assert.equal(await sv(root, { rootName: nm }), `invalid ${nm}: ${tail}`)
+            }
+            for (let [root, tail] of forRead) {
+                assert.equal(await rd(root, { rootName: nm }), `invalid ${nm}: ${tail}`)
+            }
+        }
+        let thrown = (o) => Object.defineProperty(o, 'rootName', {
+            enumerable: true,
+            get: () => {
+                throw new Error('S3cr3t')
+            },
+        })
+        for (let nm of [undefined, null, '', ' ', 'a b', 'a\nb', '1a', '.a', 'a: must', '資料夾', `a${'b'.repeat(64)}`, 5, true, ['a'], { toString: () => 'a' }, Symbol('a')]) {
+            for (let [root, tail] of forSave) {
+                assert.equal(await sv(root, { rootName: nm }), `invalid settings.root: ${tail}`, String(nm))
+            }
+            for (let [root, tail] of forRead) {
+                assert.equal(await rd(root, { rootName: nm }), `invalid ctx.root: ${tail}`, String(nm))
+            }
+        }
+        assert.equal(await messageOf(save(a, thrown({ ...settingsOf('x'), root: '  ' }))), `invalid settings.root: ${BLANK}`)
+        assert.equal(await messageOf(runRead(a, thrown({ ...rdCtx, root: '  ' }))), `invalid ctx.root: ${BLANK}`)
+        assert.equal(await rd('rel', { rootName: 'fdData' }), MSG_CTX_READ, '不是絕對路徑者為整個ctx之訊息')
+        assert.equal(await rd(`${fdRoot}${path.sep}a\ud800`, {}), null, '讀取不寫入, 不檢孤立之代理碼元')
+        assert.equal(envs.length, 0)
+        assert.equal(fs.existsSync(path.join(fdRoot, 'named')), false, '未建任何資料夾')
+
+        //合格之資料根目錄: 給名稱與否之結果相同, 名稱不入結果
+        let r1 = await save(a, { ...settingsOf('named-ok'), rootName: 'opt.fdData' })
+        assert.equal(r1.nSaved, 2)
+        assert.equal(JSON.stringify(r1).includes('opt.fdData'), false)
+        let root = path.join(fdRoot, 'named-ok')
+        assert.deepEqual(await runRead(a, { ...rdCtx, root, rootName: 'fdData' }), await runRead(a, { ...rdCtx, root }))
+    })
+
 })

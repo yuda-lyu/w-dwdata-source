@@ -1,6 +1,7 @@
 import getTrace from 'wsemi/src/getTrace.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import pm2resolve from 'wsemi/src/pm2resolve.mjs'
 import { takeTimers, waitFor, isStopped, isAsyncSignal } from './timers.mjs'
 import { dropThenable } from './thenable.mjs'
 import { acquire, block } from './gate.mjs'
@@ -132,14 +133,9 @@ let mergeHeaders = (given, userAgent) => {
 }
 
 
-//callLog, 呼叫進度紀錄之輸出: 其拋錯與非同步之拒絕皆忽略(不影響請求之結果; 同wsemi之getTrace對觀察回調之處置)
+//callLog, 呼叫進度紀錄之輸出: 不等待其結果, 其拋錯與非同步之拒絕皆忽略(不影響請求之結果; 同wsemi之getTrace對觀察回調之處置)
 let callLog = (log, msg) => {
-    try {
-        Promise.resolve(log(msg)).catch(() => {})
-    }
-    catch (err) {
-        //紀錄之錯誤不影響請求
-    }
+    pm2resolve(log)(msg)
 }
 
 
@@ -237,12 +233,7 @@ let requestOnce = async (req, s) => {
                     next = null
                 }
                 if (next !== null && next.origin === originOf(url) && !hasCred(next)) {
-                    try {
-                        await res.body?.cancel()
-                    }
-                    catch (err) {
-                        //丟棄轉址之本體
-                    }
+                    pm2resolve(() => res.body?.cancel())() //丟棄轉址之本體, 不等待其完成: 取消遲遲未完成者不停住本次請求(逾時亦解不開此處之等待)與同鍵其後之請求; 取消失敗者忽略
                     hops++
                     url = next.href
                     if (st === 303) {

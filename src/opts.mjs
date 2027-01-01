@@ -266,14 +266,14 @@ let readEndpoints = (rd, defaults, settings) => {
 
 
 /**
- * 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效(非字串、空字串、純空白、含純空白之路徑段、含NUL；於Windows另含任一段為保留名〔如con、nul〕或以點、空白結尾者)或讀取拋錯即拋，不改用預設。
+ * 讀取寫入函數之opt.fdData(寫入目標，嚴格鍵；dspec §11第660行)：未給用'./data'；給了而無效或讀取拋錯即拋，不改用預設。無效者：非字串、空字串、純空白、含純空白之路徑段、含NUL、含孤立之代理碼元；於Windows另含任一段(含最末段)為保留名〔如con、nul；帶副檔名者照收〕、以點或空白結尾、含控制字元或<>:"|?*者。收拒與wsemi建立資料夾之函數相同：fdData之值為資料夾，其下必再建資料夾，建不出者於入口即拒。
  *
  * @function readFdWrite
  * @param {Function} rd - readerOf之回傳
  * @returns {String} 回傳根資料夾路徑
  */
 let readFdWrite = (rd) => {
-    return rd.strictPath('fdData', FD_DATA, { nonBlank: true, winName: true })
+    return rd.strictPath('fdData', FD_DATA, { nonBlank: true, winName: true, wellFormed: true })
 }
 
 
