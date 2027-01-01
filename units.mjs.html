@@ -109,7 +109,15 @@ let snapOf = (o, keys) => {
 
 
 //chkRoot, 資料根目錄(settings.root、ctx.root)之純空白、純空白段與NUL之檢測(同wsemi之chkPath): 回傳固定訊息(合格為''); 非字串與空字串由呼叫端以其絕對路徑之檢測拒絕. winName為true者(寫入用)另拒Windows保留名與以點、空白結尾之段(只於Windows判定)
-let chkRoot = (v, name, winName) => (typeof v === 'string' &amp;&amp; v !== '' ? chkPath(v, name, { nonBlank: true, winName }) : '')
+let chkRoot = (v, name, winName) => (typeof v === 'string' &amp;&amp; v !== '' ? chkPath(v, name, { nonBlank: true, winName, wellFormed: winName }) : '')
+
+
+//RE_ROOT_NAME, 資料根目錄之顯示用名稱(rootName): 參數名之樣式(如'opt.fdData'、'fdData'、'folders[0]'), 至多64字元; 空白與其他字元不收, 使訊息不夾帶他種文字
+let RE_ROOT_NAME = /^[A-Za-z_$][A-Za-z0-9_$.[\]]{0,63}$/
+
+
+//rootNameOf, 資料根目錄之檢測訊息所用之名稱: 呼叫端給了合格之rootName者用之(使用端由此得知是自己所給之哪一個參數), 未給或無效(含讀取拋錯)者為本層之名稱def
+let rootNameOf = (v, def) => (typeof v === 'string' &amp;&amp; RE_ROOT_NAME.test(v) ? v : def)
 
 
 //exactOf, 網址是否照所給使用而不補結尾斜線(o為settings或ctx之快照, name為其名; endpointExact未給、null為false); 給了而非布林者拋指明該鍵之固定訊息
@@ -1009,7 +1017,7 @@ let runSettingsOf = (v) => {
  * @async
  * @function runSave
  * @param {Array} groups - [{ adapter(defineAdapter之回傳), datasets(該鉤子之datasets之子集，非空) }]
- * @param {Object} settings - { root(資料名稱之資料夾之絕對路徑，即&lt;fdData>/&lt;name>), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線，須與readEndpoint之settings.exact一致), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }
+ * @param {Object} settings - { root(資料名稱之資料夾之絕對路徑，即&lt;fdData>/&lt;name>), rootName(選用，字串；root之檢測訊息所用之參數名，如'opt.fdData'，未給或無效〔須為英文字母、_、$起首之參數名，可含數字、.、[、]，至多64字元〕者為'settings.root'；入口須先以自己之參數名檢測〔如readFdWrite〕，或給此名稱，否則使用端收到之訊息為其沒有之參數), endpoints({ 來源代號: 網址 }；網址同readEndpoint之規則), endpointExact(選用，布林值，預設false；true為網址不補結尾斜線，須與readEndpoint之settings.exact一致), from, to(日期或null), refetchDays, refetchRecent, recheckMissing(readRefetch之回傳), run(readRun之回傳), timers(選用) }
  * @param {Object} [signal=null] - { stopped(), onStop(cb), onTrace }(stopped須同步回傳布林值，回傳Promise者於連網前reject固定訊息；createSync之各輪所給；signal帶onTrace者取代settings.run.onTrace，故經createSync時觀察回調須給createSync)
  * @returns {Promise} resolve回傳結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }：status為'failed'(有失敗之單位)、'anomaly'(無失敗而有shrunk或notInResponse)、'saved'(有寫檔)或'upToDate'；stopped為本輪是否被停止(其後之單位未處理)；fd(含資料名稱之路徑)與haltedKeys(節制鍵，預設為主機)為結構欄位，使用端勿整份印入紀錄；first與last為本輪寫入資料之單位(計入nSaved者)中最早與最晚之單位鍵，沒有者為null，只寫空回應之記號者不計(其數見nMarked)；added與changed為 [{ source, report, unit, n }](n為鍵數；replace之changed之n為null，表示鍵未減而本體改變)；failed為 [{ source, report, unit, kind, httpStatus, attempts, request }](request為該失敗所屬之env.fetch之序號〔本次呼叫內自1起〕，一請求供多單位而失敗者各筆帶同一序號；非請求之失敗為null)；missing為 [{ dataset, unit }]；shrunk為 [{ source, report, unit, nOld, nNew, nLost }]；notInResponse為 [{ source, report, unit, n }]；unavailable為 [{ source, report, unit }]
  * @example
@@ -1033,16 +1041,17 @@ let runSave = async (groups, settings, signal = null) => {
         }
         return { adapter: q.adapter, datasets: datasets.vs }
     })
-    let s = snapOf(settings, ['root', 'endpoints', 'endpointExact', 'from', 'to', 'refetchDays', 'refetchRecent', 'recheckMissing', 'run', 'timers'])
+    let s = snapOf(settings, ['root', 'rootName', 'endpoints', 'endpointExact', 'from', 'to', 'refetchDays', 'refetchRecent', 'recheckMissing', 'run', 'timers'])
     if (s === null) {
         throw new Error('invalid settings: must be a readable object')
     }
-    let msgRoot = chkRoot(s.root, 'settings.root', true)
+    let nmRoot = rootNameOf(s.rootName, 'settings.root')
+    let msgRoot = chkRoot(s.root, nmRoot, true)
     if (msgRoot !== '') {
         throw new Error(msgRoot)
     }
     if (typeof s.root !== 'string' || !path.isAbsolute(s.root)) {
-        throw new Error('invalid settings.root: must be an absolute path')
+        throw new Error(`invalid ${nmRoot}: must be an absolute path`)
     }
     let exact = exactOf(s, 'settings')
     let sources = [...new Set(gs.map((g) => g.adapter.source))]
@@ -1228,15 +1237,15 @@ let runDownload = async (adapter, _ctx, signal = null) => {
  * @async
  * @function runRead
  * @param {Object} adapter - defineAdapter之回傳
- * @param {Object} ctx - { root(資料名稱之資料夾之絕對路徑；純空白或含純空白段者拒絕), from, to(日期或null), dataset, codes(交checkStored，null為全部) }
+ * @param {Object} ctx - { root(資料名稱之資料夾之絕對路徑；純空白、含純空白段或含NUL者拒絕), rootName(選用，字串；root之上述檢測之訊息所用之參數名，如'fdData'，未給或無效〔同runSave之settings.rootName〕者為'ctx.root'；入口須先以自己之參數名檢測，或給此名稱，否則使用端收到之訊息為其沒有之參數；root不是絕對路徑者仍為整個ctx之訊息), from, to(日期或null), dataset, codes(交checkStored，null為全部) }
  * @returns {Promise} resolve回傳 { rows, missing }
  */
 let runRead = async (adapter, _ctx) => {
     if (!isAdapter(adapter)) {
         throw new Error('invalid adapter: must be a result of defineAdapter')
     }
-    let ctx = snapOf(_ctx, ['root', 'from', 'to', 'dataset', 'codes'])
-    let msgRoot = ctx === null ? '' : chkRoot(ctx.root, 'ctx.root', false)
+    let ctx = snapOf(_ctx, ['root', 'rootName', 'from', 'to', 'dataset', 'codes'])
+    let msgRoot = ctx === null ? '' : chkRoot(ctx.root, rootNameOf(ctx.rootName, 'ctx.root'), false)
     if (msgRoot !== '') {
         throw new Error(msgRoot)
     }
@@ -1433,7 +1442,7 @@ export { MARKS, EMPTY_CLASSES, newRun, runFetch, makeEnv, runSave, runDownload, 
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 31 2026 03:17:14 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Jan 01 2027 10:30:23 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
