@@ -1,5 +1,5 @@
 //mutations, 變異之清單(供test/tools/mutate.mjs): 每項 { id, file, anchor(須於該檔恰出現1次), repl, desc, files(選用; 只跑這些測試檔) }; 改碼使錨點改變者同步改此清單(跑器報ANCHOR即須處理)
-//M01~M53: 1.0.0~1.0.1之契約(帳本SRC-*); N01~N22: 1.0.2之採用端回饋(R1~R12); N23~N48: 外審所補之測試; N49~N56: 下載與讀取之分類(主控裁示); N57~N77: 已存資料之單位而本輪回空之回報、讀取時以連結保存之單位(第838項; N70~N77為外審所補); N78~N111: 請求之檢測與快照、排隊中停止、設定之快照與選填之null; N112~N113: 標頭名不分大小寫; N114~N141: 互斥之鍵、同步之重新起動、觀察回調內停止、不合格之已存檔、取得時刻不明、網址照所給、資料根目錄、重試等待與未送出之紀錄(晚於1.0.24); N142~N174: 寫入目標之路徑、回呼之同步與非同步、帶帳密之網址、表頭之讀取(晚於1.0.25); N180~N186: 回空之各路徑記入缺列、時刻之判定、讀取拋錯之鍵、停止後登記之回呼(晚於1.0.26); N187~N194: 寫入入口之代理碼元、轉址本體之取消、資料根目錄之顯示用名稱(晚於1.0.27)
+//M01~M53: 1.0.0~1.0.1之契約(帳本SRC-*); N01~N22: 1.0.2之採用端回饋(R1~R12); N23~N48: 外審所補之測試; N49~N56: 下載與讀取之分類(主控裁示); N57~N77: 已存資料之單位而本輪回空之回報、讀取時以連結保存之單位(第838項; N70~N77為外審所補); N78~N111: 請求之檢測與快照、排隊中停止、設定之快照與選填之null; N112~N113: 標頭名不分大小寫; N114~N141: 互斥之鍵、同步之重新起動、觀察回調內停止、不合格之已存檔、取得時刻不明、網址照所給、資料根目錄、重試等待與未送出之紀錄(晚於1.0.24); N142~N174: 寫入目標之路徑、回呼之同步與非同步、帶帳密之網址、表頭之讀取(晚於1.0.25); N180~N186: 回空之各路徑記入缺列、時刻之判定、讀取拋錯之鍵、停止後登記之回呼(晚於1.0.26); N187~N194: 寫入入口之代理碼元、轉址本體之取消、資料根目錄之顯示用名稱(晚於1.0.27); N195~N213: 自訂分類名、用盡重試不停抓、事件之代碼、gate之時機、路徑之接法、讀檔失敗之代碼、連線守門(晚於1.0.28)
 
 
 let MUTATIONS = [
@@ -125,7 +125,7 @@ let MUTATIONS = [
     { id: 'N60', file: 'src/units.mjs', anchor: 'emit(u, \'shrunk\', cls)', repl: 'emit(u, \'shrunk\')', desc: 'replace之縮減事件不帶空回應之類別' },
     { id: 'N61', file: 'src/units.mjs', anchor: 'emit(u, \'notInResponse\', cls)', repl: 'emit(u, \'notInResponse\')', desc: 'merge之縮減事件不帶空回應之類別' },
     { id: 'N62', file: 'src/units.mjs', anchor: 'if (!e.isSymbolicLink()) {\n            return null', repl: 'if (true) {\n            return null', desc: '讀取時連結一律略過(1.0.2之行為)' },
-    { id: 'N63', file: 'src/units.mjs', anchor: 'await fs.promises.stat(path.join(parent, e.name))', repl: 'await fs.promises.lstat(path.join(parent, e.name))', desc: '讀取時連結不跟隨(lstat)' },
+    { id: 'N63', file: 'src/units.mjs', anchor: 'await fs.promises.stat(pathIn(fdSource, ...segs, e.name))', repl: 'await fs.promises.lstat(pathIn(fdSource, ...segs, e.name))', desc: '讀取時連結不跟隨(lstat)' },
     { id: 'N64', file: 'src/units.mjs', anchor: 'if (err && (err.code === \'ENOENT\' || err.code === \'ENOTDIR\')) {\n                return null', repl: 'if (false) {\n                return null', desc: '目標不存在之連結當成無法判定(reject)' },
     { id: 'N65', file: 'src/units.mjs', anchor: 'else if (bucketed) {\n                throw errFolder(t)', repl: 'else if (false) {\n                throw errFolder(t)', desc: '可能有分桶之報表: 根層目標無法判定之他項靜默略過(外審B1)' },
     { id: 'N66', file: 'src/units.mjs', anchor: 'if (await isKey(k) && await bucketOfSafe(adapter, k) === null) {\n                if (inRange(k)) {', repl: 'if (false) {\n                if (inRange(k)) {', desc: '根層目標無法判定之單位檔不列(無分桶之報表靜默漏讀)' },
@@ -135,7 +135,7 @@ let MUTATIONS = [
     { id: 'N70', file: 'src/units.mjs', anchor: 'let bucketed = hasBuckets(adapter)', repl: 'let bucketed = true', desc: '無分桶之報表: 根層無關之連結誤拒整份讀取(外審B2)' },
     { id: 'N71', file: 'src/adapter.mjs', anchor: 'let hasBuckets = (a) => a.bucketOf !== NO_BUCKET', repl: 'let hasBuckets = (a) => false', desc: '給了bucketOf之報表當成無分桶(根層無法判定之項靜默略過)' },
     { id: 'N72', file: 'src/units.mjs', anchor: 'if (inRange(k)) {\n                    add(k, null)', repl: 'if (true) {\n                    add(k, null)', desc: '根層目標無法判定之單位檔不經範圍篩選' },
-    { id: 'N73', file: 'src/units.mjs', anchor: 'let tf = await typeOf(path.join(dir, e.name), f)', repl: 'let tf = f.name.endsWith(\'.body.gz\') && f.isSymbolicLink() ? null : await typeOf(path.join(dir, e.name), f)', desc: '分桶夾內只有本體之連結單位靜默漏讀(外審G3)' },
+    { id: 'N73', file: 'src/units.mjs', anchor: 'let tf = await typeOf([...adapter.dir, e.name], f)', repl: 'let tf = f.name.endsWith(\'.body.gz\') && f.isSymbolicLink() ? null : await typeOf([...adapter.dir, e.name], f)', desc: '分桶夾內只有本體之連結單位靜默漏讀(外審G3)' },
     { id: 'N74', file: 'src/units.mjs', anchor: 'if (await isKey(k) && await bucketOfSafe(adapter, k) === e.name && inRange(k)) {', repl: 'if (await isKey(k) && await bucketOfSafe(adapter, k) === e.name && (inRange(k) || f.isSymbolicLink())) {', desc: '分桶夾內之連結單位不經範圍篩選(外審G4)' },
     { id: 'N75', file: 'src/units.mjs', anchor: 'if (protect) {\n                unrepaired() //不以記號覆寫', repl: 'if (protect && !guard) {\n                unrepaired() //不以記號覆寫', desc: '本體可解析之不合格檔而回空者記縮減(不記unrepaired)' },
     { id: 'N76', file: 'src/units.mjs', anchor: 'await noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', repl: 'if (ex.state === \'ok\') {\n                    writeHead(files, ex.head)\n                }\n                await noteMissing(u, exParsed)\n                continue\n            }\n            if (cls === \'transient\') {', desc: '回空之縮減仍以相同位元組重寫表頭(外審G5)' },
@@ -177,8 +177,8 @@ let MUTATIONS = [
     { id: 'N112', file: 'src/request.mjs', anchor: 'let is = (name) => (k) => k.toLowerCase() === name', repl: 'let is = (name) => (k) => k.toLowerCase() === name && k !== name', desc: '小寫之標頭名不視為已給' },
     { id: 'N113', file: 'src/request.mjs', anchor: '            delete headers[k]', repl: '            void k', desc: '呼叫者所給之user-agent與設定值併送' },
     { id: 'N114', file: 'src/units.mjs', anchor: 'let r = fsRealPath(p)', repl: 'let r = null', desc: '互斥之鍵不取實際位置(目錄連結各持一鎖)' },
-    { id: 'N115', file: 'src/units.mjs', anchor: 'return process.platform === \'win32\' ? k.toLowerCase() : k', repl: 'return k', desc: '互斥之鍵於Windows區分大小寫' },
-    { id: 'N116', file: 'src/units.mjs', anchor: 'return process.platform === \'win32\' ? k.toLowerCase() : k', repl: 'return k.toLowerCase()', desc: '互斥之鍵於其他平台不分大小寫' },
+    { id: 'N115', file: 'src/units.mjs', anchor: 'return process.platform === \'win32\' ? foldFileName(k) : k', repl: 'return k', desc: '互斥之鍵於Windows區分大小寫' },
+    { id: 'N116', file: 'src/units.mjs', anchor: 'return process.platform === \'win32\' ? foldFileName(k) : k', repl: 'return foldFileName(k)', desc: '互斥之鍵於其他平台不分大小寫' },
     { id: 'N117', file: 'src/sync.mjs', anchor: 'busy = false //放開只在此一處, 且先於syncDone: 於其回調內呼叫run者立即開新輪, 其後本輪不再放開(新輪可能已在進行)\n                if (trace) {\n                    trace(\'syncDone\', { n: k, ...r })\n                }\n', repl: 'if (trace) {\n                    trace(\'syncDone\', { n: k, ...r })\n                }\n                busy = false\n', desc: 'syncDone送出之後才放開進行中之標記' },
     { id: 'N118', file: 'src/sync.mjs', anchor: 'if (again && !busy) {', repl: 'busy = false\n                if (again && !busy) {', desc: 'syncDone送出之後再放開一次(兩輪並行)' },
     { id: 'N119', file: 'src/sync.mjs', anchor: 'again = true //', repl: 'again = false //', desc: '舊輪未結束而run者不待開' },
@@ -272,6 +272,25 @@ let MUTATIONS = [
     { id: 'N192', file: 'src/units.mjs', anchor: 'rootNameOf(ctx.rootName, \'ctx.root\')', repl: '\'ctx.root\'', desc: 'SRC-UNIT-12: 讀取不採呼叫端所給之資料根目錄名稱' },
     { id: 'N193', file: 'src/units.mjs', anchor: '(typeof v === \'string\' && RE_ROOT_NAME.test(v) ? v : def)', repl: '(typeof v === \'string\' ? v : def)', desc: 'SRC-UNIT-12: 不檢測資料根目錄名稱之樣式' },
     { id: 'N194', file: 'src/units.mjs', anchor: '`invalid ${nmRoot}: must be an absolute path`', repl: '\'invalid settings.root: must be an absolute path\'', desc: 'SRC-UNIT-12: 不是絕對路徑之訊息不採呼叫端所給之名稱' },
+    { id: 'N195', file: 'src/request.mjs', anchor: '|| REQ_KINDS.has(k)', repl: '|| KINDS.has(k)', desc: 'SRC-REQ-13: 自訂分類名可與請求端自己之結果(stopped等)同名' },
+    { id: 'N196', file: 'src/request.mjs', anchor: 'new Set(ck.vs).size !== ck.vs.length ||', repl: '', desc: 'SRC-REQ-13: 自訂分類名重複者照收' },
+    { id: 'N197', file: 'src/request.mjs', anchor: 'v.length > KINDS_MAX', repl: 'v.length > KINDS_MAX + 1', desc: 'SRC-REQ-13: 自訂分類名之個數上限' },
+    { id: 'N198', file: 'src/request.mjs', anchor: '{0,31}$/\nlet KINDS_MAX', repl: '{0,32}$/\nlet KINDS_MAX', desc: 'SRC-REQ-13: 自訂分類名之長度上限' },
+    { id: 'N199', file: 'src/request.mjs', anchor: 'let RE_KIND = /^[A-Za-z][A-Za-z0-9]', repl: 'let RE_KIND = /^[A-Za-z0-9][A-Za-z0-9]', desc: 'SRC-REQ-13: 自訂分類名可以數字起首' },
+    { id: 'N200', file: 'src/request.mjs', anchor: 'return new Set([...KINDS, ...vs])', repl: 'return new Set([...REQ_KINDS, ...vs])', desc: 'SRC-REQ-13: 來源可回傳請求端自己之結果' },
+    { id: 'N201', file: 'src/request.mjs', anchor: '(c.kind === \'invalidResponse\' && c.halt !== \'none\')', repl: 'c.kind === \'invalidResponse\'', desc: 'SRC-REQ-14: invalidResponse帶none照舊停抓' },
+    { id: 'N202', file: 'src/request.mjs', anchor: 'if (c.kind === \'rateLimited\' || c.kind === \'blocked\' || (c.kind === \'invalidResponse\' && c.halt !== \'none\')) {', repl: 'if (c.halt !== \'none\' && (c.kind === \'rateLimited\' || c.kind === \'blocked\' || c.kind === \'invalidResponse\')) {', desc: 'SRC-REQ-14: 來源已明示限制者可以none略過停抓' },
+    { id: 'N203', file: 'src/request.mjs', anchor: 'if (c.halt === \'key\' || c.halt === \'source\') {', repl: 'if (c.halt !== null) {', desc: 'SRC-REQ-14: none亦立即停抓' },
+    { id: 'N204', file: 'src/request.mjs', anchor: 'httpStatus: c.httpStatus, code: c.code })', repl: 'httpStatus: c.httpStatus })', desc: 'SRC-REQ-8: result事件不帶code' },
+    { id: 'N205', file: 'src/request.mjs', anchor: 'ms, kind: c.kind, code: c.code })', repl: 'ms, kind: c.kind })', desc: 'SRC-REQ-8: retry事件不帶code' },
+    { id: 'N206', file: 'src/gate.mjs', anchor: 'let waited = noted ? Math.max(0, timers.mono() - t0) : 0', repl: 'let waited = Math.max(0, timers.mono() - t0)', desc: 'SRC-REQ-8: 未曾等待者亦送gate(取得許可本身之耗時)' },
+    { id: 'N207', file: 'src/unitStore.mjs', anchor: 'return fsGetAbsPath(path.join(...names), { cwd: fsGetAbsPath(fd) })', repl: 'return path.join(fd, ...names)', desc: 'SRC-PATH-2: 根目錄內之..依字面消去' },
+    { id: 'N208', file: 'src/unitStore.mjs', anchor: '{ cwd: fsGetAbsPath(fd) })', repl: '{ cwd: fd })', desc: 'SRC-PATH-2: 無磁碟代號之根改接工作目錄(Windows)' },
+    { id: 'N209', file: 'src/unitStore.mjs', anchor: 'return getDiagBriefErr(err).errCode ?? \'readError\'', repl: 'return err && typeof err.code === \'string\' ? err.code : \'readError\'', desc: 'SRC-STORE-2: 讀檔失敗之代碼帶出任意文字' },
+    { id: 'N210', file: 'src/units.mjs', anchor: 'foldFileName(k) : k', repl: 'k.toLowerCase() : k', desc: 'SRC-UNIT-1: 互斥之鍵之詞尾希臘文大小寫' },
+    { id: 'N211', file: 'src/units.mjs', anchor: 'readdir(pathIn(fdSource, ...adapter.dir, e.name), { withFileTypes: true })', repl: 'readdir(pathIn(dir, e.name), { withFileTypes: true })', desc: 'SRC-PATH-2: 名為純空白之目錄項改接工作目錄' },
+    { id: 'N212', file: 'src/opts.mjs', anchor: 'strTruncate(maskDiagCtrl(code.slice(0, 80)), 40, { byCodePoint: true, ellipsis: \'\' })', repl: 'strTruncate(maskDiagCtrl(code.slice(0, 80)), 40, { ellipsis: \'\' })', desc: 'V20⑥: 代碼之截斷切開代理對' },
+    { id: 'N213', file: 'test/tools/netGuard.mjs', anchor: 'let hosts = guard.take().map((v) => v.host)', repl: 'let hosts = []', desc: 'G-3: 不回傳被擋之主機' },
     /* eslint-enable no-template-curly-in-string */
 ]
 

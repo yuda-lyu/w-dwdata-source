@@ -339,6 +339,59 @@ describe('unit-gate', function() {
         b.release()
     })
 
+    it('waited只計曾以onWait通知之等待: 真時鐘下未等待者恰為0(不是取得許可本身之耗時); 只等待在途者結束者為0且不通知; 曾等待者為實際等待之毫秒數', async function() {
+        //規格: SRC-REQ-8(gate只在曾等待時)
+        let waits = []
+        let o = (over = {}) => ({ gap: 0, limit: 1, maxWaitBlocked: 60000, signal: null, onWait: (ms, reason) => waits.push(reason), ...over })
+        let got = []
+        for (let i = 0; i < 200; i++) {
+            let a = await acquire(realTimers, `h-${i % 3}`, 's', o())
+            got.push(a.waited)
+            a.release()
+        }
+        assert.deepStrictEqual([...new Set(got)], [0], '真時鐘200次皆未等待')
+        assert.deepStrictEqual(waits, [])
+
+        //只等待在途者結束: 假時鐘於其間推進500毫秒
+        let c = mk()
+        let a1 = await acquire(c.t, 'h1', 's', o({ onWait: c.onWait }))
+        let p2 = acquire(c.t, 'h1', 's', o({ onWait: c.onWait }))
+        await tick()
+        c.clock.advance(500)
+        a1.release()
+        let a2 = await p2
+        assert.deepStrictEqual([a2.kind, a2.waited, c.waits], ['ok', 0, []])
+        a2.release()
+
+        //曾等待者(間隔; 冷卻): 為自輪到起至取得許可之毫秒數
+        let b = await acquire(c.t, 'h1', 's', o({ gap: 700, onWait: c.onWait }))
+        b.release()
+        assert.deepStrictEqual([b.waited, c.waits], [700, [{ ms: 700, reason: 'gap' }]])
+        block(c.t, 'key', 'h1', 900)
+        let d = await acquire(c.t, 'h1', 's', o({ onWait: c.onWait }))
+        d.release()
+        assert.deepStrictEqual([d.waited, c.waits.map((w) => w.reason)], [900, ['gap', 'cooldown']])
+
+        //曾等待而不足1毫秒者照實; 等待之後時基倒退者為0而不為負
+        for (let [back, want] of [[0, 0.25], [5, 0]]) {
+            let f = mk()
+            let n = 0 //等待結束後讀取時基之次數(第1次為重驗, 第2次為計waited)
+            let done = false
+            let t = {
+                ...f.t,
+                timeout: (fn, ms) => f.t.timeout(() => {
+                    done = true
+                    fn()
+                }, ms),
+                mono: () => f.t.mono() - (done && ++n === 2 ? back : 0),
+            }
+            block(t, 'key', 'h2', 0.25)
+            let g = await acquire(t, 'h2', 's', o({ onWait: f.onWait }))
+            g.release()
+            assert.deepStrictEqual([g.waited, f.waits], [want, [{ ms: 0.25, reason: 'cooldown' }]], `倒退${back}`)
+        }
+    })
+
     it('takeTimers: null視為未給(真時鐘)', function() {
         assert.strictEqual(takeTimers(null, 't'), realTimers)
         assert.strictEqual(takeTimers(undefined, 't'), realTimers)

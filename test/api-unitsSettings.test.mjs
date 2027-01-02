@@ -509,6 +509,7 @@ describe('api-unitsSettings', function() {
         assert.equal(await overlapOf(p('d'), `${p('d')}${path.sep}`), 1)
         assert.equal(await overlapOf(p('e'), `${p('z')}${path.sep}..${path.sep}e`), 1)
         assert.equal(await as('win32', () => overlapOf(p('Case1'), p('case1'))), 1, 'Windows不分大小寫')
+        assert.equal(await as('win32', () => overlapOf(p('\u039f\u0394\u039f\u03a3'), p('\u03bf\u03b4\u03bf\u03c3'))), 1, 'Windows不分大小寫: 詞尾之希臘文大寫\u03a3與小寫\u03c3為同一資料夾(兩者皆尚不存在)')
         assert.equal(await as('linux', () => overlapOf(p('Case2'), p('case2'))), 2, '其他平台之大小寫不視為相同(兩者皆尚不存在)')
         fs.mkdirSync(p('real'), { recursive: true })
         fs.symlinkSync(p('real'), p('link'), 'junction')

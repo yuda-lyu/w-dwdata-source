@@ -187,6 +187,10 @@ describe('unit-opts', function() {
     it('showCode遮罩控制字元截40字; showId只留英數與.-_截32字(V20⑦)', function() {
         assert.strictEqual(showCode('E\u0001X'), 'E?X')
         assert.strictEqual(showCode('x'.repeat(100)).length, 40)
+        assert.strictEqual(showCode('x'.repeat(40)), 'x'.repeat(40))
+        assert.strictEqual(showCode('\u{1F600}'.repeat(60)), '\u{1F600}'.repeat(40), '以字元計, 不切開代理對')
+        assert.strictEqual(showCode(`${'\u{1F600}'.repeat(30)}${'x'.repeat(30)}`), `${'\u{1F600}'.repeat(30)}${'x'.repeat(10)}`)
+        assert.strictEqual(showCode(''), '')
         assert.strictEqual(showCode(5), 'null')
         assert.strictEqual(showId('2026-01-02'), '2026-01-02')
         assert.strictEqual(showId('a/b c'), 'a?b?c')

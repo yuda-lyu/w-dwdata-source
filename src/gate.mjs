@@ -101,7 +101,7 @@ let notify = (o, ms, reason) => {
  * @param {String} key - 節制鍵
  * @param {String} source - 來源代號(來源層之冷卻)
  * @param {Object} o - { gap(毫秒), limit(在途上限), maxWaitBlocked(毫秒), signal, onWait(ms, reason)(開始等待前；reason為'cooldown'或'gap') }
- * @returns {Promise} resolve回傳 { kind: 'ok', waited, release } 或 { kind: 'blocked', remaining, scope } 或 { kind: 'stopped' }
+ * @returns {Promise} resolve回傳 { kind: 'ok', waited, release } 或 { kind: 'blocked', remaining, scope } 或 { kind: 'stopped' }；waited為自輪到起至取得許可之毫秒數，未曾以onWait通知等待者(含只等待在途者結束者)為0
  */
 let acquire = (timers, key, source, o) => {
     if (isStopped(o.signal)) {
@@ -120,7 +120,11 @@ let acquire = (timers, key, source, o) => {
         if (quit) {
             return { kind: 'stopped' }
         }
-        let waited = 0
+        let noted = false //已通知開始等待(未通知者之waited為0: 取得許可本身之耗時不是等待)
+        let note = (ms, reason) => {
+            noted = true
+            notify(o, ms, reason)
+        }
         let t0 = timers.mono()
         while (true) {
             if (isStopped(o.signal)) {
@@ -133,7 +137,7 @@ let acquire = (timers, key, source, o) => {
                 if (rem > o.maxWaitBlocked) {
                     return { kind: 'blocked', remaining: rem, scope }
                 }
-                notify(o, rem, 'cooldown')
+                note(rem, 'cooldown')
                 if (await waitFor(timers, rem, o.signal)) {
                     return { kind: 'stopped' }
                 }
@@ -148,7 +152,7 @@ let acquire = (timers, key, source, o) => {
             let g = Math.max(o.gap, st.lastGap)
             let w = Math.min(st.lastStart + g - now, g)
             if (w > 0) {
-                notify(o, w, 'gap')
+                note(w, 'gap')
                 if (await waitFor(timers, w, o.signal)) {
                     return { kind: 'stopped' }
                 }
@@ -156,7 +160,7 @@ let acquire = (timers, key, source, o) => {
             }
             break
         }
-        waited = Math.max(0, timers.mono() - t0)
+        let waited = noted ? Math.max(0, timers.mono() - t0) : 0
         st.lastStart = timers.mono()
         st.lastGap = o.gap
         let e = { limit: o.limit }

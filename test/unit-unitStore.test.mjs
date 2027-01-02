@@ -114,6 +114,37 @@ describe('unit-unitStore', function() {
         assert.ok(typeof r.code === 'string' && r.code !== 'ENOENT')
     })
 
+    it('讀本體失敗之代碼只為系統與Node之錯誤碼: 其他字串、非字串、無代碼、非物件之失敗一律為readError', async function() {
+        //規格: SRC-STORE-2(代碼不帶出錯誤物件上之任意文字)
+        let files = unitFiles(fd, ['daily'], '2026', '2026-01-02')
+        let b = Buffer.from('{}')
+        writeUnit(files, b, headOf(b))
+        let withCode = (code) => Object.assign(new Error('m'), { code })
+        let real = fs.promises.readFile
+        let codeOf = async (err) => {
+            fs.promises.readFile = async (fp, ...a) => {
+                if (fp === files.fpBody) {
+                    throw err
+                }
+                return real.call(fs.promises, fp, ...a)
+            }
+            try {
+                let r = await readUnit(files, want)
+                assert.deepStrictEqual([r.state, r.why], ['error', 'bodyRead'])
+                return r.code
+            }
+            finally {
+                fs.promises.readFile = real
+            }
+        }
+        for (let code of ['EBUSY', 'EACCES', 'EPERM', 'EISDIR', 'EMFILE', 'EIO', 'ERR_FS_FILE_TOO_LARGE']) {
+            assert.strictEqual(await codeOf(withCode(code)), code)
+        }
+        for (let [name, err] of [['含路徑之字串', withCode('C:\\secret\\x')], ['自訂代碼', withCode('E_CUSTOM')], ['空字串', withCode('')], ['數字', withCode(5)], ['無代碼', new Error('m')], ['字串之失敗', 'EBUSY']]) {
+            assert.strictEqual(await codeOf(err), 'readError', name)
+        }
+    })
+
     it('寫本體失敗回傳錯誤碼(不帶路徑)', function() {
         let files = unitFiles(fd, ['daily'], '2026', '2026-01-02')
         fs.mkdirSync(files.fpBody, { recursive: true }) //本體之路徑為資料夾, 改名必敗

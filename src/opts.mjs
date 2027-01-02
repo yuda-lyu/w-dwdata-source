@@ -5,6 +5,7 @@ import isday from 'wsemi/src/isday.mjs'
 import isbol from 'wsemi/src/isbol.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import maskDiagCtrl from 'wsemi/src/maskDiagCtrl.mjs'
+import strTruncate from 'wsemi/src/strTruncate.mjs'
 import { isUserAgent } from './request.mjs'
 
 
@@ -384,7 +385,7 @@ let showCode = (code) => {
     if (typeof code !== 'string') {
         return 'null'
     }
-    return [...maskDiagCtrl(code.slice(0, 80))].slice(0, 40).join('')
+    return strTruncate(maskDiagCtrl(code.slice(0, 80)), 40, { byCodePoint: true, ellipsis: '' })
 }
 
 

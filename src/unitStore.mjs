@@ -3,6 +3,8 @@ import path from 'path'
 import zlib from 'zlib'
 import crypto from 'crypto'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
+import fsGetAbsPath from 'wsemi/src/fsGetAbsPath.mjs'
 import fsReadJsonCore from 'wsemi/src/fsReadJsonCore.mjs'
 import fsWriteBufferAtomic from 'wsemi/src/fsWriteBufferAtomic.mjs'
 import fsWriteTextAtomic from 'wsemi/src/fsWriteTextAtomic.mjs'
@@ -24,6 +26,19 @@ let RE_SHA = /^[0-9a-f]{64}$/
 
 
 /**
+ * 組資料夾fd內之路徑(內部使用；接於使用端之根目錄之路徑一律經此，不以path.join或path.resolve接)：fd內之'..'於Windows以外不依字面消去，'..'之前為目錄連結者，寫讀即落在作業系統解析所得之資料夾(同使用端以原字串讀寫之處)；於Windows依字面消去(同path.resolve)。
+ *
+ * @function pathIn
+ * @param {String} fd - 資料夾(絕對路徑；Windows之無磁碟代號者如'/a'依目前磁碟)
+ * @param {...String} names - 本套件所組或列舉所得之各段名稱；首段不得為純空白
+ * @returns {String} 回傳路徑
+ */
+let pathIn = (fd, ...names) => {
+    return fsGetAbsPath(path.join(...names), { cwd: fsGetAbsPath(fd) }) //cwd須為完整路徑, 否則被視為未給而改接於工作目錄
+}
+
+
+/**
  * 單位檔之路徑(內部使用)：<root>/<segs...>/<bucket>/<key>(bucket為null時無此層)。
  *
  * @function unitFiles
@@ -34,7 +49,7 @@ let RE_SHA = /^[0-9a-f]{64}$/
  * @returns {Object} 回傳 { fpBody, fpHead }
  */
 let unitFiles = (root, segs, bucket, key) => {
-    let base = bucket === null ? path.join(root, ...segs, key) : path.join(root, ...segs, bucket, key)
+    let base = bucket === null ? pathIn(root, ...segs, key) : pathIn(root, ...segs, bucket, key)
     return { fpBody: `${base}.body.gz`, fpHead: `${base}.head.json` }
 }
 
@@ -79,14 +94,9 @@ let gunzip = (buf) => {
 }
 
 
-//errCodeOf, 錯誤碼(非字串為'readError')
+//errCodeOf, 讀檔失敗之代碼: 只取系統與Node之錯誤碼(經wsemi之getDiagBriefErr), 其他一律為'readError'
 let errCodeOf = (err) => {
-    try {
-        return err && typeof err.code === 'string' ? err.code : 'readError'
-    }
-    catch (e) {
-        return 'readError'
-    }
+    return getDiagBriefErr(err).errCode ?? 'readError'
 }
 
 
@@ -237,4 +247,4 @@ let codeOfError = (e) => {
 }
 
 
-export { HEAD_V, STATES, unitFiles, sha256Of, isHead, readUnit, makeHead, writeUnit, writeHead }
+export { HEAD_V, STATES, pathIn, unitFiles, sha256Of, isHead, readUnit, makeHead, writeUnit, writeHead }

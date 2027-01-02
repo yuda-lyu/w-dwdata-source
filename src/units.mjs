@@ -9,11 +9,12 @@ import chkPath from 'wsemi/src/chkPath.mjs'
 import chkValues from 'wsemi/src/chkValues.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import fsRealPath from 'wsemi/src/fsRealPath.mjs'
+import foldFileName from 'wsemi/src/foldFileName.mjs'
 import { takeTimers, isStopped, isAsyncSignal } from './timers.mjs'
-import { KINDS, createRequester, keyOfUrl, snapReq } from './request.mjs'
+import { REQ_KINDS, createRequester, keyOfUrl, snapReq } from './request.mjs'
 import { isAdapter, hasBuckets } from './adapter.mjs'
 import { RUN_KEYS, toEndpoint, showCode, showId } from './opts.mjs'
-import { unitFiles, readUnit, makeHead, writeUnit, writeHead } from './unitStore.mjs'
+import { pathIn, unitFiles, readUnit, makeHead, writeUnit, writeHead } from './unitStore.mjs'
 
 
 //units, 單位迴圈(列單位 → 判斷已存 → 取得 → 驗證 → 提交 → 記帳; 設計報告§6.3): 迴圈不判斷任何來源, 只經鉤子詢問
@@ -24,10 +25,6 @@ import { unitFiles, readUnit, makeHead, writeUnit, writeHead } from './unitStore
 //MARKS, 寫記號之空回應類別; EMPTY_CLASSES, classifyEmpty之合法值
 let MARKS = ['closed', 'notListed', 'unconfirmed']
 let EMPTY_CLASSES = ['closed', 'notListed', 'unconfirmed', 'transient', 'outOfWindow']
-
-
-//REQ_KINDS, obtain可原樣回傳之請求失敗之kind(env.fetch之結果)
-let REQ_KINDS = new Set([...KINDS, 'notRequested', 'stopped', 'invalidRequest'])
 
 
 //isReqFail, obtain之回傳是否為env.fetch之失敗結果(原樣傳回者必帶attempts; 不合契約者由呼叫端歸'obtainError'): 存檔與下載共用
@@ -61,7 +58,7 @@ let snapOf = (o, keys) => {
 }
 
 
-//chkRoot, 資料根目錄(settings.root、ctx.root)之純空白、純空白段與NUL之檢測(同wsemi之chkPath): 回傳固定訊息(合格為''); 非字串與空字串由呼叫端以其絕對路徑之檢測拒絕. winName為true者(寫入用)另拒Windows保留名與以點、空白結尾之段(只於Windows判定)
+//chkRoot, 資料根目錄(settings.root、ctx.root)之純空白、純空白段與NUL之檢測(同wsemi之chkPath): 回傳固定訊息(合格為''); 非字串與空字串由呼叫端以其絕對路徑之檢測拒絕. winName為true者(寫入用)另拒孤立之代理碼元(各平台), 以及Windows保留名、以點或空白結尾、含控制字元或<>:"|?*之段(只於Windows判定)
 let chkRoot = (v, name, winName) => (typeof v === 'string' && v !== '' ? chkPath(v, name, { nonBlank: true, winName, wellFormed: winName }) : '')
 
 
@@ -85,11 +82,11 @@ let MSG_SIGNAL = 'invalid signal.stopped: must be a function that returns a bool
 let mutex = pmKeyMutex()
 
 
-//lockKeyOf, 互斥之鍵: 資料夾之實際位置(連結依其目標; 尚不存在者接於最近之既存上層), 取不到者為正規化之絕對路徑; Windows不分大小寫, 其他平台區分. 只供比對是否同一資料夾, 讀寫仍用原路徑
+//lockKeyOf, 互斥之鍵: 資料夾之實際位置(連結依其目標; 尚不存在者接於最近之既存上層), 取不到者為正規化之絕對路徑(此處刻意依字面消去'..': 同一資料夾之不同寫法須得同一鍵, 誤併只是多等); Windows不分大小寫(以foldFileName轉換), 其他平台區分. 只供比對是否同一資料夾, 讀寫仍用原路徑
 let lockKeyOf = (p) => {
     let r = fsRealPath(p)
     let k = r === null ? path.resolve(p) : r
-    return process.platform === 'win32' ? k.toLowerCase() : k
+    return process.platform === 'win32' ? foldFileName(k) : k
 }
 
 
@@ -433,7 +430,7 @@ let bucketOfSafe = async (adapter, key) => {
  * @returns {Promise} resolve後res已累加
  */
 let saveAdapter = (run, g, s, res) => {
-    let key = lockKeyOf(path.join(s.root, g.adapter.source, ...g.adapter.dir))
+    let key = lockKeyOf(pathIn(s.root, g.adapter.source, ...g.adapter.dir))
     return mutex(key, async () => {
         if (isStopped(run.signal)) {
             return
@@ -446,7 +443,7 @@ let saveAdapter = (run, g, s, res) => {
 let saveAdapterCore = async (run, g, s, res) => {
     let adapter = g.adapter
     let trace = run.trace
-    let fdSource = path.join(s.root, adapter.source)
+    let fdSource = pathIn(s.root, adapter.source)
     let endpoint = s.endpoints[adapter.source]
     let fail = (unit, kind, extra = {}) => {
         res.failed.push({ source: adapter.source, report: adapter.report, unit: unit === null ? null : showId(unit), kind, httpStatus: extra.httpStatus === undefined ? null : extra.httpStatus, attempts: extra.attempts === undefined ? 0 : extra.attempts, request: extra.request === undefined ? null : extra.request })
@@ -965,7 +962,7 @@ let runSettingsOf = (v) => {
 /**
  * 依設定補抓並存檔一次：各報表(鉤子)依序經單位迴圈——列單位(listUnits) → 讀既有之檔(readUnit加checkStored；不存在、寫到一半、壞檔、表頭雜湊或端點不符者須重取，其中本體仍過checkStored者作為依鍵提交之基準；檔案存在而無法讀取者記入failed(kind為'readError')、不重取不覆寫) → 決定略過或須取(已存且合格者略過；記號'notListed'、'closed'略過，'unconfirmed'略過並記入missing；opt.refetchDays、refetchRecent所指與isOpen者一律重取；recheckMissing重驗'unconfirmed'記號與資料集無列者；'closed'、'notListed'為終態，不重驗) → 取得(obtain；env.needed為本輪須取之單位鍵) → 寫前驗新本體(checkStored) → 依鍵提交(replace：新鍵集須涵蓋舊鍵集，否則保留舊檔並記入shrunk；merge：以mergeBodies合併，合併後之鍵須恰為新舊之聯集，舊鍵不在新回應者保留並記入notInResponse) → 新舊本體位元組相同不寫(開放中而重取者以新之取得時刻再問isOpen，轉為false者只更新表頭)。已存之檔不合格(寫到一半、缺表頭、雜湊或大小不符、端點不同、完整解析不過；只有端點不同之合格記號除外)而本輪回空為'closed'、'notListed'、'unconfirmed'、'transient'者，不論其本體可否解析：不寫記號、不動原檔，記入failed(kind為'unrepaired')；其中本體仍可解析者只在來源回有資料時作為依鍵提交之基準。合格之已存資料之單位而本輪回空為上列四類者，皆不寫、不動原檔，replace記入shrunk(nNew為0)、merge記入notInResponse(舊鍵數)，status為'anomaly'('transient'亦不只計nPending；unit事件之kind為空回應之類別；已存資料之鍵數為0而'transient'者無可縮減，照舊計nPending；已存本體之keysOf不合者記入failed(kind為'invalidKeys'))。'outOfWindow'(窗外，來源已不提供)不論已存與否皆記入unavailable(非資料之縮減)，只有已存之檔不合格且本體不可解析者記為unrepaired。已存資料而資料集無列(isMissing為true)之單位，本輪回空而歸為上述各類者亦記入missing(記為failed者除外)。單位失敗記入failed、續抓他單位；停抓只停同鍵或同來源。signal停止者於下一個單位前停止(進行中之請求於送出前與重試等待中停止)。給了signal且其帶onTrace(含null)者，觀察回調以signal.onTrace為準而不用settings.run.onTrace：createSync之各輪即是，故createSync之s.onTrace須一併給。
  * 本輪之已存狀態(第一段讀到者，先於任何obtain)經env提供予鉤子：env.stored(key)回傳凍結之 { state, fetchedAt }(本輪列出之單位；未列出者為null；第一段先讀完整報表才判開放，故isOpen亦可查任一單位)，env.storedKeys(state='data')回傳該狀態之單位鍵(遞增)，env.readStored(key)回傳Promise(讀取時之磁碟上該單位之完整parsed〔codes為null〕，非合格之資料者為null；本輪已補存者即為新內容，可與env.stored之快照不同步)。開放中而重取者之表頭取得時刻：obtain回傳之fetchedAt(快取之回應之請求時刻)早於本單位開始時刻者取之；新回應未涵蓋舊鍵(notInResponse)者取得時刻不前進(仍開放、每輪回報)；由不合格之已存檔補回表頭而有舊鍵不在新回應者，原取得時刻無從得知，記為'1970-01-01T00:00:00.000Z'，帶此值之單位不問isOpen而一律視為開放中(每輪重取並回報，至新回應涵蓋全部舊鍵或使用者處置)。
- * 設定不合即reject固定訊息(不帶值)，指明不合之鍵(讀取拋錯者同，不外露原錯誤)；root為純空白、含純空白段，或(於Windows)含保留名或以點、空白結尾之段者亦拒絕，先於任何建夾與請求；分桶(bucketOf之回傳)同此規則，待listUnits列出單位後判定，不合之單位記入failed(kind為'invalidUnit')，先於取得該單位與寫檔。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用(endpointExact為true者照所給之路徑，不補結尾斜線；適用於本次之全部來源)。
+ * 設定不合即reject固定訊息(不帶值)，指明不合之鍵(讀取拋錯者同，不外露原錯誤)；root為純空白、含純空白段、含孤立之代理碼元(各平台)，或(於Windows)含保留名、以點或空白結尾、含控制字元或<>:"|?*之段者亦拒絕，先於任何建夾與請求；root內之'..'於Windows以外不依字面消去(其前為目錄連結者，寫讀落在連結所指之處，同以原字串直接讀寫)；分桶(bucketOf之回傳)同此規則，待listUnits列出單位後判定，不合之單位記入failed(kind為'invalidUnit')，先於取得該單位與寫檔。groups與settings於呼叫時取快照(各鍵讀一次；檢測之值即使用之值)，其後改動不影響本次；endpoints之網址以toEndpoint正規化後使用(endpointExact為true者照所給之路徑，不補結尾斜線；適用於本次之全部來源)。
  *
  * @async
  * @function runSave
@@ -1209,8 +1206,8 @@ let runRead = async (adapter, _ctx) => {
     if (codes instanceof Set && Object.getPrototypeOf(codes) === Set.prototype) {
         codes = new Set(codes)
     }
-    let fdSource = path.join(ctx.root, adapter.source)
-    let dir = path.join(fdSource, ...adapter.dir)
+    let fdSource = pathIn(ctx.root, adapter.source)
+    let dir = pathIn(fdSource, ...adapter.dir)
     let keyOfDay = async (d) => {
         if (d === null) {
             return null
@@ -1259,8 +1256,8 @@ let runRead = async (adapter, _ctx) => {
             return false
         }
     }
-    let typeOf = async (parent, e) => {
-        //目錄項之種類: 符號連結(含junction)依其目標(stat跟隨; 與存檔經路徑讀取一致); 目標不存在(ENOENT、ENOTDIR)者為null(同存檔之不存在); 目標無法判定者回傳 { code }
+    let typeOf = async (segs, e) => {
+        //目錄項e(位於fdSource下之各段segs內)之種類:符號連結(含junction)依其目標(stat跟隨; 與存檔經路徑讀取一致); 目標不存在(ENOENT、ENOTDIR)者為null(同存檔之不存在); 目標無法判定者回傳 { code }
         if (e.isFile()) {
             return 'file'
         }
@@ -1271,7 +1268,7 @@ let runRead = async (adapter, _ctx) => {
             return null
         }
         try {
-            let st = await fs.promises.stat(path.join(parent, e.name))
+            let st = await fs.promises.stat(pathIn(fdSource, ...segs, e.name))
             return st.isFile() ? 'file' : st.isDirectory() ? 'dir' : null
         }
         catch (err) {
@@ -1291,7 +1288,7 @@ let runRead = async (adapter, _ctx) => {
     }
     let bucketed = hasBuckets(adapter) //未給bucketOf(預設無分桶)者, 根層之他項不可能為分桶夾
     for (let e of entries) {
-        let t = await typeOf(dir, e)
+        let t = await typeOf(adapter.dir, e)
         if (t === 'file') {
             let k = keyOfName(e.name)
             if (await isKey(k) && await bucketOfSafe(adapter, k) === null && inRange(k)) {
@@ -1313,7 +1310,7 @@ let runRead = async (adapter, _ctx) => {
         else if (t === 'dir' && bucketed) {
             let names = null
             try {
-                names = await fs.promises.readdir(path.join(dir, e.name), { withFileTypes: true })
+                names = await fs.promises.readdir(pathIn(fdSource, ...adapter.dir, e.name), { withFileTypes: true }) //自fdSource起接: 資料夾名為純空白者亦照列舉
             }
             catch (err) {
                 throw errFolder(err)
@@ -1323,7 +1320,7 @@ let runRead = async (adapter, _ctx) => {
                 if (k === null) {
                     continue
                 }
-                let tf = await typeOf(path.join(dir, e.name), f)
+                let tf = await typeOf([...adapter.dir, e.name], f)
                 if (tf !== 'file' && !isPlainObj(tf)) {
                     continue //與單位檔同名之資料夾、目標不存在之連結略過(與根層一致)
                 }
